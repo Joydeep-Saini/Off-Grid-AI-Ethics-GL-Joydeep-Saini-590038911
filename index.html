@@ -1,0 +1,1844 @@
+<title>Off-Grid Café Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<style>
+/* ──────────────────────────────────────────────────────────────
+   The Off-Grid Café — energy simulation workbench
+   Tokens: light palette on bare :root, redefined for OS-dark and
+   for the explicit [data-theme] stamp so the toggle wins both ways.
+   ────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+img, svg { max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:root {
+  color-scheme: light;
+  --bg:          #eceff0;
+  --surface:     #fbfcfb;
+  --surface-2:   #f2f5f4;
+  --surface-3:   #e7ecea;
+  --ink:         #0b1614;
+  --ink-2:       #46534f;
+  --muted:       #677674;
+  --line:        #d9e0dd;
+  --line-strong: #c3ceca;
+  --accent:      #0c4b46;
+  --accent-ink:  #ffffff;
+  --accent-soft: #dceae6;
+  --shadow:      0 1px 2px rgba(11,22,20,.06), 0 8px 24px -16px rgba(11,22,20,.28);
+
+  /* data series — validated against surface #fbfcfb (light) / #111e1d (dark) */
+  --s-load:    #2a78d6;  /* consumption          */
+  --s-solar:   #eb6834;  /* solar generation     */
+  --s-batt:    #1baf7a;  /* battery              */
+  --s-load-f:  rgba(42,120,214,.14);
+  --s-solar-f: rgba(235,104,52,.16);
+  --s-batt-f:  rgba(27,175,122,.16);
+
+  --good:     #0ca30c;
+  --warning:  #fab219;
+  --warn-ink: #8a5d00;   /* legible warning text on the light surface */
+  --serious:  #ec835a;
+  --critical: #d03b3b;
+
+  --grid:     #e4e9e6;
+  --axis:     #c3ceca;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg:          #080d0c;
+    --surface:     #111e1d;
+    --surface-2:   #162423;
+    --surface-3:   #1d2e2c;
+    --ink:         #eaf3f0;
+    --ink-2:       #b7c7c3;
+    --muted:       #8fa5a3;
+    --line:        #243734;
+    --line-strong: #314845;
+    --accent:      #7fe0cd;
+    --accent-ink:  #06201d;
+    --accent-soft: #15322d;
+    --shadow:      0 1px 2px rgba(0,0,0,.5), 0 10px 28px -18px rgba(0,0,0,.9);
+    --s-load:    #3987e5;
+    --s-solar:   #d95926;
+    --s-batt:    #199e70;
+    --s-load-f:  rgba(57,135,229,.20);
+    --s-solar-f: rgba(217,89,38,.22);
+    --s-batt-f:  rgba(25,158,112,.22);
+    --warn-ink:  #fab219;
+    --grid:      #1e2f2d;
+    --axis:      #314845;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:          #080d0c;
+  --surface:     #111e1d;
+  --surface-2:   #162423;
+  --surface-3:   #1d2e2c;
+  --ink:         #eaf3f0;
+  --ink-2:       #b7c7c3;
+  --muted:       #8fa5a3;
+  --line:        #243734;
+  --line-strong: #314845;
+  --accent:      #7fe0cd;
+  --accent-ink:  #06201d;
+  --accent-soft: #15322d;
+  --shadow:      0 1px 2px rgba(0,0,0,.5), 0 10px 28px -18px rgba(0,0,0,.9);
+  --s-load:    #3987e5;
+  --s-solar:   #d95926;
+  --s-batt:    #199e70;
+  --s-load-f:  rgba(57,135,229,.20);
+  --s-solar-f: rgba(217,89,38,.22);
+  --s-batt-f:  rgba(25,158,112,.22);
+  --warn-ink:  #fab219;
+  --grid:      #1e2f2d;
+  --axis:      #314845;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+}
+h1, h2, h3, h4 {
+  font-family: Archivo, system-ui, sans-serif;
+  font-variation-settings: "wdth" 112;
+  text-wrap: balance;
+  margin: 0;
+  letter-spacing: -0.012em;
+}
+.mono, input[type="number"], .num, td.num, th.num {
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.eyebrow {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+}
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* ── shell ───────────────────────────────────────────────── */
+.wrap { max-width: 1480px; margin: 0 auto; padding: 0 20px 64px; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-in {
+  max-width: 1480px; margin: 0 auto; padding: 14px 20px;
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+}
+.brand { display: flex; align-items: baseline; gap: 12px; margin-right: auto; }
+.brand h1 {
+  font-size: 19px; font-weight: 700;
+  font-variation-settings: "wdth" 118;
+}
+.brand .sub { font-size: 12.5px; color: var(--muted); }
+.ghost-btn {
+  background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink-2);
+  padding: 7px 13px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 500;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.ghost-btn:hover { background: var(--surface-3); color: var(--ink); border-color: var(--accent); }
+
+.presets { display: flex; gap: 7px; flex-wrap: wrap; }
+.chip {
+  background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink-2);
+  padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; transition: all .15s;
+}
+.chip:hover { border-color: var(--accent); color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+.masthead { padding: 34px 0 26px; display: grid; gap: 14px; max-width: 70ch; }
+.masthead h2 { font-size: clamp(28px, 4.2vw, 44px); font-weight: 700; font-variation-settings: "wdth" 108; line-height: 1.04; }
+.masthead p { margin: 0; color: var(--ink-2); font-size: 15.5px; }
+
+.layout { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+
+/* ── control rail ────────────────────────────────────────── */
+.rail { position: sticky; top: 72px; display: grid; gap: 10px; max-height: calc(100vh - 92px); overflow-y: auto; padding-right: 4px; }
+@media (max-width: 1080px) { .rail { position: static; max-height: none; overflow: visible; } }
+.rail::-webkit-scrollbar { width: 9px; }
+.rail::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 9px; }
+
+details.group {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+details.group > summary {
+  list-style: none; cursor: pointer; padding: 12px 14px;
+  display: flex; align-items: center; gap: 10px;
+  font-family: Archivo, sans-serif; font-weight: 600; font-size: 13.5px;
+  font-variation-settings: "wdth" 110;
+}
+details.group > summary::-webkit-details-marker { display: none; }
+details.group > summary::after {
+  content: ""; margin-left: auto; width: 7px; height: 7px;
+  border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px); transition: transform .18s;
+}
+details.group[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+details.group > summary .step {
+  font-family: "IBM Plex Mono", monospace; font-size: 10px; color: var(--muted);
+  border: 1px solid var(--line-strong); border-radius: 4px; padding: 1px 5px;
+}
+.group-body { padding: 4px 14px 16px; display: grid; gap: 13px; border-top: 1px solid var(--line); }
+
+.field { display: grid; gap: 5px; }
+.field > label, .field-label { font-size: 12px; font-weight: 500; color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.field .hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.field .val { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--accent); font-weight: 600; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+
+input[type="number"], input[type="text"], select {
+  width: 100%; background: var(--surface-2); border: 1px solid var(--line-strong);
+  border-radius: 7px; padding: 7px 9px; font-size: 13px; color: var(--ink);
+}
+input[type="number"] { font-family: "IBM Plex Mono", monospace; }
+select { font-family: "IBM Plex Sans", sans-serif; cursor: pointer; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+.solid-btn {
+  background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+  padding: 8px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+}
+.solid-btn:hover { filter: brightness(1.08); }
+.mini-btn {
+  background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--ink-2);
+  border-radius: 6px; padding: 4px 8px; font-size: 11.5px; cursor: pointer; font-weight: 500;
+}
+.mini-btn:hover { border-color: var(--accent); color: var(--ink); }
+
+/* appliance editor */
+.app-list { display: grid; gap: 7px; }
+.app-row {
+  display: grid; grid-template-columns: 1fr 44px 54px 50px 24px; gap: 6px; align-items: center;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px;
+}
+.app-row .nm { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-row .nm small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 400; }
+.app-row select.pat { display: block; width: 100%; background: transparent; border: none; border-radius: 3px; padding: 0; margin-top: 1px;
+  font-family: "IBM Plex Sans", sans-serif; font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.app-row select.pat:hover { color: var(--accent); }
+.app-row input { padding: 4px 5px; font-size: 11.5px; text-align: right; background: var(--surface); }
+.app-row .kill { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px; }
+.app-row .kill:hover { color: var(--critical); }
+.app-head { display: grid; grid-template-columns: 1fr 44px 54px 50px 24px; gap: 6px; padding: 0 8px; }
+.app-head span { font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: right; }
+.app-head span:first-child { text-align: left; }
+.app-total { display: flex; justify-content: space-between; font-size: 12.5px; padding: 8px 8px 0; border-top: 1px dashed var(--line-strong); color: var(--ink-2); }
+.app-total b { font-family: "IBM Plex Mono", monospace; }
+
+/* ── results ─────────────────────────────────────────────── */
+.results { display: grid; gap: 22px; min-width: 0; }
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px; box-shadow: var(--shadow); min-width: 0;
+}
+.card > header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.card h3 { font-size: 16.5px; font-weight: 700; }
+.card .note { font-size: 12.5px; color: var(--muted); max-width: 72ch; margin: 6px 0 16px; }
+
+.verdict { display: flex; gap: 16px; align-items: flex-start; border-left: 3px solid var(--accent); padding-left: 16px; }
+.verdict p { margin: 0; font-size: 15px; color: var(--ink-2); max-width: 74ch; }
+.verdict strong { color: var(--ink); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tile { background: var(--surface); padding: 15px 16px 14px; display: grid; gap: 3px; align-content: start; }
+@media (min-width: 1180px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+.tile .k { font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.tile .v { font-family: Archivo, sans-serif; font-variation-settings: "wdth" 100; font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.tile .v .u { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+.tile .d { font-size: 11.5px; color: var(--muted); }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+  padding: 2px 9px 2px 7px; font-size: 11.5px; font-weight: 600; border: 1px solid;
+}
+.pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.pill.good     { color: var(--good);     border-color: color-mix(in srgb, var(--good) 40%, transparent);     background: color-mix(in srgb, var(--good) 11%, transparent); }
+.pill.warning  { color: var(--warn-ink); border-color: color-mix(in srgb, var(--warning) 50%, transparent);  background: color-mix(in srgb, var(--warning) 15%, transparent); }
+.pill.warning .dot { background: var(--warning); }
+.pill.info     { color: var(--ink-2);    border-color: var(--line-strong); background: var(--surface-2); }
+.pill.info .dot { background: var(--muted); }
+.pill.critical { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 40%, transparent); background: color-mix(in srgb, var(--critical) 11%, transparent); }
+
+/* charts */
+.chart-shell { position: relative; }
+.chart-shell svg { display: block; width: 100%; height: auto; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin: 2px 0 10px; font-size: 12.5px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tooltip {
+  position: absolute; pointer-events: none; opacity: 0; transition: opacity .1s;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 9px;
+  box-shadow: var(--shadow); padding: 9px 11px; font-size: 12px; min-width: 150px; z-index: 5;
+}
+.tooltip .tt-h { font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--muted); margin-bottom: 5px; letter-spacing: .04em; }
+.tooltip .tt-r { display: flex; justify-content: space-between; gap: 14px; }
+.tooltip .tt-r b { font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+
+/* flow strips */
+.flow { display: grid; gap: 18px; }
+.flow-bar { display: flex; gap: 2px; height: 26px; border-radius: 6px; overflow: hidden; }
+.flow-seg { height: 100%; border-radius: 3px; min-width: 2px; }
+.flow-key { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 9px; font-size: 12.5px; }
+.flow-key div { display: flex; align-items: center; gap: 7px; color: var(--ink-2); }
+.flow-key i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.flow-key b { font-family: "IBM Plex Mono", monospace; color: var(--ink); font-weight: 600; }
+
+/* bars list */
+.bars { display: grid; gap: 7px; }
+.bar-row { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(0, 3fr) 124px 96px; gap: 12px; align-items: center; font-size: 12.5px; }
+.bar-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { display: block; background: var(--surface-3); border-radius: 4px; height: 15px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--s-load); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bar-row .amt { text-align: right; color: var(--ink-2); white-space: nowrap; }
+@media (max-width: 620px) {
+  .bar-row { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr) auto; }
+  .bar-row .amt:nth-child(3) { display: none; }
+}
+.bar-row .amt b { color: var(--ink); }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 0 10px 7px 0; border-bottom: 1px solid var(--line); }
+td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; }
+tfoot td { font-weight: 600; border-top: 1px solid var(--line-strong); border-bottom: none; }
+.scroll-x { overflow-x: auto; }
+.costbar { height: 6px; background: var(--accent); border-radius: 3px; opacity: .55; min-width: 2px; }
+
+details.data { margin-top: 12px; }
+details.data > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+details.data > summary:hover { color: var(--accent); }
+details.data .inner { margin-top: 10px; max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+
+pre.summary {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; overflow-x: auto; font-family: "IBM Plex Mono", monospace; font-size: 12px;
+  line-height: 1.65; white-space: pre; margin: 0; color: var(--ink-2);
+}
+.formula { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; background: var(--surface-2); border-left: 2px solid var(--accent); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 8px 0; color: var(--ink); overflow-x: auto; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+ul.tight { margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; }
+ul.tight li { margin-bottom: 5px; }
+
+footer.page { margin-top: 38px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; max-width: 80ch; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <h1>The Off-Grid Café</h1>
+      <span class="sub">Load, sizing &amp; cost simulator</span>
+    </div>
+    <div class="presets" id="presets" role="group" aria-label="Scenario presets"></div>
+    <button class="ghost-btn" id="themeBtn" type="button" aria-label="Switch colour theme">◐ Theme</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="masthead">
+    <span class="eyebrow">Scenario workbench · UPES Dehradun · AI Foundations &amp; Ethical AI</span>
+    <h2>Build a café, switch things on, and watch the sun try to keep up.</h2>
+    <p>Set the appliances, opening hours and season. The model builds an hour-by-hour load curve, estimates PV output for Dehradun, runs the battery through a seven-day week, then prices the result two ways: <strong>what the system costs to build once</strong>, and <strong>what the café pays to run every month</strong> — against the same café on grid power alone. Change anything and every number recalculates.</p>
+  </div>
+
+  <div class="layout">
+    <!-- ── CONTROLS ─────────────────────────────────────────── -->
+    <aside class="rail" aria-label="Scenario inputs">
+
+      <details class="group" open>
+        <summary><span class="step">01</span> Site, season &amp; sunlight</summary>
+        <div class="group-body">
+          <div class="field">
+            <label for="season">Season / design day</label>
+            <select id="season" data-bind="season"></select>
+            <span class="hint" id="seasonHint"></span>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="psh">Peak sun hours <span class="val" id="pshVal"></span></label>
+              <input type="number" id="psh" data-bind="psh" min="1" max="8" step="0.1">
+            </div>
+            <div class="field">
+              <label for="derate">System efficiency <span class="val" id="derateVal"></span></label>
+              <input type="range" id="derate" data-bind="derate" min="55" max="92" step="1">
+            </div>
+          </div>
+          <span class="hint">Efficiency covers inverter and wiring losses, temperature, dust and mismatch. The project report uses 75%.</span>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary><span class="step">02</span> Opening hours</summary>
+        <div class="group-body">
+          <div class="row2">
+            <div class="field">
+              <label for="openAt">Opens at</label>
+              <select id="openAt" data-bind="openAt"></select>
+            </div>
+            <div class="field">
+              <label for="openHours">Hours open <span class="val" id="openHoursVal"></span></label>
+              <input type="number" id="openHours" data-bind="openHours" min="1" max="24" step="1">
+            </div>
+          </div>
+          <span class="hint" id="closeHint"></span>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary><span class="step">03</span> Appliances</summary>
+        <div class="group-body">
+          <div class="app-head">
+            <span>Equipment</span><span>Qty</span><span>Watts</span><span>Hrs</span><span></span>
+          </div>
+          <div class="app-list" id="appList"></div>
+          <div class="app-total"><span>Daily consumption before margin</span><b id="rawTotal">—</b></div>
+          <div class="field">
+            <label for="libSel">Add equipment</label>
+            <div style="display:flex; gap:7px;">
+              <select id="libSel" aria-label="Add a piece of equipment"></select>
+              <button class="solid-btn" id="addBtn" type="button">Add</button>
+            </div>
+            <span class="hint" id="addedNote" role="status" aria-live="polite"></span>
+            <span class="hint">Every row carries a usage pattern — change it on the row itself. “All day” keeps a compressor running around the clock; “rush hours” clusters a machine into the breakfast, lunch and evening peaks.</span>
+          </div>
+          <div class="field">
+            <label for="margin">Design margin <span class="val" id="marginVal"></span></label>
+            <input type="range" id="margin" data-bind="margin" min="0" max="40" step="1">
+            <span class="hint">Spare allowance for variation and small extra use. The report adds 15%.</span>
+          </div>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary><span class="step">04</span> Solar array</summary>
+        <div class="group-body">
+          <div class="row2">
+            <div class="field">
+              <label for="panelW">Panel rating</label>
+              <select id="panelW" data-bind="panelW"></select>
+            </div>
+            <div class="field">
+              <label for="panelN">Number of panels</label>
+              <input type="number" id="panelN" data-bind="panelN" min="1" max="200" step="1">
+            </div>
+          </div>
+          <span class="hint" id="arrayHint"></span>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary><span class="step">05</span> Battery &amp; inverter</summary>
+        <div class="group-body">
+          <div class="row2">
+            <div class="field">
+              <label for="battKwh">Battery (kWh)</label>
+              <input type="number" id="battKwh" data-bind="battKwh" min="0" max="200" step="0.5">
+            </div>
+            <div class="field">
+              <label for="dod">Usable depth <span class="val" id="dodVal"></span></label>
+              <input type="range" id="dod" data-bind="dod" min="40" max="95" step="1">
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="rte">Round-trip eff. <span class="val" id="rteVal"></span></label>
+              <input type="range" id="rte" data-bind="rte" min="70" max="98" step="1">
+            </div>
+            <div class="field">
+              <label for="startSoc">Start of week <span class="val" id="startSocVal"></span></label>
+              <input type="range" id="startSoc" data-bind="startSoc" min="10" max="100" step="5">
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="invKva">Inverter (kVA)</label>
+              <input type="number" id="invKva" data-bind="invKva" min="0.5" max="50" step="0.5">
+            </div>
+            <div class="field">
+              <label for="simul">Simultaneity <span class="val" id="simulVal"></span></label>
+              <input type="range" id="simul" data-bind="simul" min="30" max="100" step="5">
+            </div>
+          </div>
+          <span class="hint">Simultaneity is the share of connected load you expect to be running at the same moment — it drives the inverter recommendation together with motor start-up surge.</span>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary><span class="step">06</span> Weather for the simulated week</summary>
+        <div class="group-body">
+          <div class="field">
+            <label for="cloudDays">Cloudy days in the week <span class="val" id="cloudDaysVal"></span></label>
+            <input type="range" id="cloudDays" data-bind="cloudDays" min="0" max="7" step="1">
+          </div>
+          <div class="field">
+            <label for="cloudPct">Output on a cloudy day <span class="val" id="cloudPctVal"></span></label>
+            <input type="range" id="cloudPct" data-bind="cloudPct" min="5" max="80" step="5">
+          </div>
+          <span class="hint">Cloudy days are placed consecutively from day 3 — the hardest case for storage, because the battery has no clear day in between to recover.</span>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary><span class="step">07</span> One-time cost rates</summary>
+        <div class="group-body">
+          <div class="row2">
+            <div class="field"><label for="cPanelLo">Panels ₹/W low</label><input type="number" id="cPanelLo" data-bind="cPanelLo" step="1"></div>
+            <div class="field"><label for="cPanelHi">high</label><input type="number" id="cPanelHi" data-bind="cPanelHi" step="1"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="cBattLo">Battery ₹/kWh low</label><input type="number" id="cBattLo" data-bind="cBattLo" step="500"></div>
+            <div class="field"><label for="cBattHi">high</label><input type="number" id="cBattHi" data-bind="cBattHi" step="500"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="cInvLo">Inverter ₹/kVA low</label><input type="number" id="cInvLo" data-bind="cInvLo" step="500"></div>
+            <div class="field"><label for="cInvHi">high</label><input type="number" id="cInvHi" data-bind="cInvHi" step="500"></div>
+          </div>
+          <div class="field"><label for="conting">Contingency <span class="val" id="contingVal"></span></label><input type="range" id="conting" data-bind="conting" min="0" max="20" step="1"></div>
+          <span class="hint">Mounting, wiring, installation and monitoring scale with array size using the rates in the report's cost table. Defaults reproduce its ₹4.85–7.15 lakh range at the baseline design.</span>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary><span class="step">08</span> Running costs</summary>
+        <div class="group-body">
+          <div class="field">
+            <label for="backupMode">When solar runs out, the café uses</label>
+            <select id="backupMode" data-bind="backupMode"></select>
+            <span class="hint" id="backupHint"></span>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="tariff">Grid tariff ₹/kWh</label><input type="number" id="tariff" data-bind="tariff" min="0" step="0.25"></div>
+            <div class="field"><label for="backupRate">Backup ₹/kWh</label><input type="number" id="backupRate" data-bind="backupRate" min="0" step="0.5"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="fixedCharge">Standing charge ₹/month</label><input type="number" id="fixedCharge" data-bind="fixedCharge" min="0" step="50"></div>
+            <div class="field"><label for="maintPerKw">Maintenance ₹/kWp/yr</label><input type="number" id="maintPerKw" data-bind="maintPerKw" min="0" step="100"></div>
+          </div>
+          <div class="row3">
+            <div class="field"><label for="battLife">Battery life</label><input type="number" id="battLife" data-bind="battLife" min="1" max="30" step="1"></div>
+            <div class="field"><label for="invLife">Inverter life</label><input type="number" id="invLife" data-bind="invLife" min="1" max="30" step="1"></div>
+            <div class="field"><label for="systemLife">System life</label><input type="number" id="systemLife" data-bind="systemLife" min="5" max="40" step="1"></div>
+          </div>
+          <div class="field">
+            <label for="insurPct">Insurance &amp; sundries <span class="val" id="insurVal"></span></label>
+            <input type="range" id="insurPct" data-bind="insurPct" min="0" max="3" step="0.1">
+          </div>
+          <span class="hint">Lifetimes are in years. The battery and inverter rarely last as long as the panels, so the model sets aside a replacement fund each year instead of pretending they are free.</span>
+        </div>
+      </details>
+
+      <button class="solid-btn" id="resetBtn" type="button" style="width:100%">Reset to the report's baseline</button>
+    </aside>
+
+    <!-- ── RESULTS ──────────────────────────────────────────── -->
+    <section class="results">
+
+      <div class="card">
+        <div class="verdict">
+          <p id="verdict">—</p>
+        </div>
+      </div>
+
+      <div class="tiles" id="tiles"></div>
+
+      <div class="card">
+        <header><h3>The design day, hour by hour</h3><span class="eyebrow" id="dayCtx"></span></header>
+        <p class="note">Average power in each hour. Solar follows a clear-sky curve scaled to the season's peak-sun-hours; consumption is each appliance's energy spread over the hours it actually runs. Where the blue line sits above the orange, the battery is covering the gap. Instantaneous peaks are higher than these hourly averages — inverter sizing uses connected load and start-up surge instead.</p>
+        <div class="legend">
+          <span><i style="background:var(--s-solar)"></i>Solar generation</span>
+          <span><i style="background:var(--s-load)"></i>Café consumption</span>
+          <span style="color:var(--muted)">Shaded band = opening hours</span>
+        </div>
+        <div class="chart-shell" id="dayShell">
+          <svg id="dayChart" viewBox="0 0 860 280" role="img" aria-label="Hourly solar generation and café consumption for the design day"></svg>
+          <div class="tooltip" id="dayTip"></div>
+        </div>
+        <details class="data">
+          <summary>Show the hourly numbers as a table</summary>
+          <div class="inner scroll-x" id="dayTable"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <header><h3>Seven days of weather</h3><span class="eyebrow" id="weekCtx"></span></header>
+        <p class="note">The battery is charged from surplus solar and discharged to cover the gaps, hour by hour, through a week that includes the cloudy days you set. State of charge is shown as a percentage of <em>usable</em> capacity, not nameplate.</p>
+        <div class="legend">
+          <span><i style="background:var(--s-batt)"></i>Battery state of charge</span>
+          <span style="color:var(--critical)"><i style="background:var(--critical)"></i>⚠ Shortfall — load not served</span>
+        </div>
+        <p class="note" id="weekStats" style="margin:-4px 0 12px"></p>
+        <div class="chart-shell" id="weekShell">
+          <svg id="weekChart" viewBox="0 0 860 260" role="img" aria-label="Battery state of charge across a simulated week"></svg>
+          <div class="tooltip" id="weekTip"></div>
+        </div>
+        <details class="data">
+          <summary>Show the day-by-day summary as a table</summary>
+          <div class="inner scroll-x" id="weekTable"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <header><h3>Energy flow over the week</h3></header>
+        <p class="note">Every kilowatt-hour the panels make has to go somewhere, and every kilowatt-hour the café uses has to come from somewhere. These two bars are the same week seen from both ends.</p>
+        <div class="flow">
+          <div>
+            <div class="eyebrow" style="margin-bottom:7px">Where the solar energy goes</div>
+            <div class="flow-bar" id="flowGen"></div>
+            <div class="flow-key" id="flowGenKey"></div>
+          </div>
+          <div>
+            <div class="eyebrow" style="margin-bottom:7px">How the café is powered</div>
+            <div class="flow-bar" id="flowLoad"></div>
+            <div class="flow-key" id="flowLoadKey"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <header><h3>Where the energy — and the money — goes</h3><span class="eyebrow">per appliance</span></header>
+        <p class="note" id="barNote">Sorted by daily consumption. The biggest bar is where efficiency effort pays back fastest — and where the AI monitoring described in the report would watch first.</p>
+        <div class="bars" id="applianceBars"></div>
+      </div>
+
+      <div class="card">
+        <header><h3>System sizing check</h3></header>
+        <p class="note">What the model recommends for this load, next to what you have configured. The array is sized two ways — the report's design-day method, and the energy the whole simulated week needs — and the larger wins. Storage is then solved against that array: the smallest bank that gets through the week without a shortfall. The inverter comes from connected load and start-up surge.</p>
+        <div class="scroll-x"><table id="sizeTable"></table></div>
+        <div style="margin-top:14px; display:flex; gap:9px; flex-wrap:wrap;">
+          <button class="solid-btn" id="autoBtn" type="button">Apply recommended sizing</button>
+          <button class="ghost-btn" id="reportBtn" type="button">Load the report's proposed system</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <header><h3>What it costs to build — one time</h3><span class="eyebrow">planning allowance, not a quotation</span></header>
+        <p class="note">Rates scale with the system you have configured. These are academic planning allowances in Indian rupees — a real budget needs two or three written quotations stating panel rating, inverter rating, usable battery capacity, installation scope, warranty and protection equipment.</p>
+        <div class="scroll-x"><table id="costTable"></table></div>
+        <div class="cols2" style="margin-top:20px">
+          <div>
+            <div class="eyebrow">What this buys</div>
+            <ul class="tight" id="capitalList"></ul>
+          </div>
+          <div>
+            <div class="eyebrow">Caveats on this number</div>
+            <ul class="tight">
+              <li>This is the money spent once, on day one. Replacing the battery and inverter later is handled as a yearly fund in the running costs below.</li>
+              <li>Prices move with brand, battery chemistry, site access, taxes and warranty. Get two or three written quotations before using any of these figures.</li>
+              <li>Subsidy under PM-Surya Ghar applies to grid-connected rooftop systems, not to off-grid battery systems — it is not included here.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <header><h3>What it costs to run</h3><span class="eyebrow">per year and per month</span></header>
+        <p class="note" id="runNote"></p>
+        <div class="scroll-x"><table id="runTable"></table></div>
+        <div class="cols2" style="margin-top:20px">
+          <div>
+            <div class="eyebrow">The bottom line</div>
+            <ul class="tight" id="runList"></ul>
+          </div>
+          <div>
+            <div class="eyebrow">What is and isn't counted</div>
+            <ul class="tight">
+              <li>Counted: backup energy, standing charges, cleaning and maintenance, a yearly fund for the battery and inverter replacements, and insurance.</li>
+              <li>Not counted: staff, rent, water, gas, or the cost of borrowing — this is the electricity side of the café only.</li>
+              <li>Simple payback ignores inflation, tariff rises and the time value of money. Tariffs in India have risen faster than inflation, so the real payback is usually shorter than the figure shown.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <header><h3>Method &amp; formulas</h3></header>
+        <p class="note">Everything above comes from these six steps. Nothing is hidden — the report's ethics section asks for estimates to be labelled as estimates, so here is the arithmetic.</p>
+        <div class="cols2">
+          <div>
+            <div class="eyebrow">1 · Daily energy</div>
+            <div class="formula">kWh/day = Σ (qty × watts × hours) ÷ 1000</div>
+            <div class="eyebrow">2 · Design target</div>
+            <div class="formula">target = daily energy × (1 + margin)</div>
+            <div class="eyebrow">3 · Solar generation</div>
+            <div class="formula">kWh/day = kWp × peak-sun-hours × efficiency</div>
+          </div>
+          <div>
+            <div class="eyebrow">4 · Hourly balance</div>
+            <div class="formula">net(h) = solar(h) − load(h)<br>surplus → battery × √η<br>deficit → battery ÷ √η</div>
+            <div class="eyebrow">5 · Usable storage</div>
+            <div class="formula">usable kWh = nominal × depth of discharge</div>
+            <div class="eyebrow">6 · Inverter</div>
+            <div class="formula">kVA = max(connected × simultaneity,<br>&nbsp;&nbsp;&nbsp;&nbsp;largest load × surge) ÷ power factor</div>
+          </div>
+        </div>
+        <div class="cols2" style="margin-top:4px">
+          <div>
+            <div class="eyebrow">7 · Running cost each year</div>
+            <div class="formula">backup kWh × ₹/kWh<br>+ standing charge × 12<br>+ kWp × maintenance rate<br>+ battery cost ÷ battery life<br>+ inverter cost ÷ inverter life<br>+ capital × insurance %</div>
+          </div>
+          <div>
+            <div class="eyebrow">8 · Net saving &amp; payback</div>
+            <div class="formula">saving = grid-only bill − running cost<br>payback = one-time cost ÷ saving</div>
+            <div class="eyebrow">9 · Effective cost per unit</div>
+            <div class="formula">₹/kWh = (capital ÷ system life<br>&nbsp;&nbsp;&nbsp;&nbsp;+ running cost) ÷ kWh used per year</div>
+          </div>
+        </div>
+        <details class="data" open style="margin-top:18px">
+          <summary>Plain-text summary you can paste into the report</summary>
+          <pre class="summary" id="textSummary"></pre>
+        </details>
+      </div>
+
+      <footer class="page">
+        <p><strong>This is a teaching model, not an installation design.</strong> Ratings, operating hours, sun hours and prices are planning assumptions carried over from the project report, not site measurements or vendor quotations. A real café needs a site survey, measured loads, written quotations, and design, protection, wiring and earthing verified by a qualified solar professional and a licensed electrician before anything is installed.</p>
+        <p>Sun-hour figures are indicative for Dehradun, Uttarakhand. Grid emission factor taken as 0.716 kg CO₂ per kWh (CEA, India). Built on the assumptions in <em>The Off-Grid Café</em> project report, AI Foundations &amp; Ethical AI, UPES Dehradun.</p>
+      </footer>
+
+    </section>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════
+   1. REFERENCE DATA
+   ═══════════════════════════════════════════════════════════ */
+
+const SEASONS = {
+  design:  { label: "Report design day (annual average)", short: "the report's annual design day", psh: 4.5, sr: 6.2, ss: 18.2, note: "4.5 peak sun hours — the planning figure used in the project report." },
+  summer:  { label: "Summer (Apr–Jun)", short: "a clear summer day",                 psh: 5.6, sr: 5.5, ss: 19.2, note: "Longest days and the strongest irradiance, but panel output drops as cell temperature rises." },
+  monsoon: { label: "Monsoon (Jul–Sep)", short: "a monsoon day",                     psh: 3.3, sr: 5.8, ss: 18.9, note: "Heavy cloud over the Doon valley. The hardest season for an off-grid café." },
+  autumn:  { label: "Clear autumn / spring", short: "a clear autumn day",            psh: 5.0, sr: 6.3, ss: 18.0, note: "Clear skies and mild temperatures — usually the best-performing weeks of the year." },
+  winter:  { label: "Winter (Dec–Jan)", short: "a winter day",                       psh: 3.7, sr: 6.9, ss: 17.5, note: "Short days, low sun angle and valley fog; generation can halve against summer." }
+};
+
+/* pattern = when during the day this appliance draws power */
+const LIBRARY = [
+  ["Lighting", [
+    { name: "LED ceiling light",     w: 12,   h: 10,  q: 8, pat: "open",   surge: 1.0 },
+    { name: "LED track / spot",      w: 8,    h: 8,   q: 6, pat: "open",   surge: 1.0 },
+    { name: "Outdoor signage light", w: 40,   h: 5,   q: 1, pat: "evening",surge: 1.0 }
+  ]],
+  ["Comfort", [
+    { name: "Ceiling fan",           w: 60,   h: 10,  q: 4, pat: "open",   surge: 2.0 },
+    { name: "Pedestal fan",          w: 55,   h: 8,   q: 2, pat: "open",   surge: 2.0 },
+    { name: "Exhaust fan",           w: 80,   h: 6,   q: 1, pat: "peaks",  surge: 2.0 },
+    { name: "Air cooler",            w: 180,  h: 8,   q: 1, pat: "open",   surge: 2.5 },
+    { name: "Split AC 1.5 ton",      w: 1500, h: 8,   q: 1, pat: "open",   surge: 3.0 }
+  ]],
+  ["Refrigeration", [
+    { name: "Refrigerator",          w: 150,  h: 20,  q: 1, pat: "always", surge: 3.0 },
+    { name: "Display chiller",       w: 200,  h: 18,  q: 1, pat: "always", surge: 3.0 },
+    { name: "Deep freezer",          w: 180,  h: 16,  q: 1, pat: "always", surge: 3.0 },
+    { name: "Ice maker",             w: 350,  h: 6,   q: 1, pat: "peaks",  surge: 2.5 }
+  ]],
+  ["Kitchen", [
+    { name: "Espresso machine",      w: 1500, h: 1.5, q: 1, pat: "peaks",  surge: 1.1 },
+    { name: "Coffee grinder",        w: 300,  h: 1,   q: 1, pat: "peaks",  surge: 2.0 },
+    { name: "Microwave",             w: 1200, h: 0.5, q: 1, pat: "peaks",  surge: 1.2 },
+    { name: "Induction cooktop",     w: 2000, h: 1,   q: 1, pat: "peaks",  surge: 1.1 },
+    { name: "Sandwich press",        w: 1800, h: 0.5, q: 1, pat: "peaks",  surge: 1.1 },
+    { name: "Blender",               w: 600,  h: 0.5, q: 1, pat: "peaks",  surge: 2.5 },
+    { name: "Electric kettle",       w: 1500, h: 0.5, q: 1, pat: "peaks",  surge: 1.1 },
+    { name: "Dishwasher",            w: 1200, h: 1,   q: 1, pat: "evening",surge: 1.5 },
+    { name: "Water heater 15 L",     w: 2000, h: 1,   q: 1, pat: "morning",surge: 1.1 }
+  ]],
+  ["Utility & IT", [
+    { name: "Billing computer / POS",w: 150,  h: 8,   q: 1, pat: "open",   surge: 1.0 },
+    { name: "Wi-Fi router",          w: 15,   h: 10,  q: 1, pat: "open",   surge: 1.0 },
+    { name: "CCTV + recorder",       w: 60,   h: 24,  q: 1, pat: "always", surge: 1.0 },
+    { name: "Music system",          w: 80,   h: 10,  q: 1, pat: "open",   surge: 1.2 },
+    { name: "Menu display / TV",     w: 90,   h: 10,  q: 1, pat: "open",   surge: 1.0 },
+    { name: "Water pump",            w: 500,  h: 0.5, q: 1, pat: "morning",surge: 3.0 },
+    { name: "Phone charging point",  w: 50,   h: 8,   q: 1, pat: "open",   surge: 1.0 },
+    { name: "Projector",             w: 250,  h: 3,   q: 1, pat: "evening",surge: 1.2 }
+  ]],
+  ["Other", [
+    { name: "Other small equipment", w: 500,  h: 2,   q: 1, pat: "open",   surge: 1.5 }
+  ]]
+];
+
+const flatLibrary = () => LIBRARY.flatMap(([cat, items]) => items.map(i => ({ ...i, cat })));
+const libPick = n => { const f = flatLibrary().find(i => i.name === n); return f ? { ...f } : null; };
+const mk = (name, over) => Object.assign(libPick(name) || { name, w: 100, h: 1, q: 1, pat: "open", surge: 1, cat: "Other" }, over || {});
+
+/* the ten rows from section 4 of the report — totals 12.11 kWh/day */
+const BASELINE_APPLIANCES = () => [
+  mk("LED ceiling light",      { q: 8, w: 12,   h: 10  }),
+  mk("Ceiling fan",            { q: 4, w: 60,   h: 10  }),
+  mk("Refrigerator",           { q: 1, w: 150,  h: 20  }),
+  mk("Espresso machine",       { q: 1, w: 1500, h: 1.5 }),
+  mk("Coffee grinder",         { q: 1, w: 300,  h: 1   }),
+  mk("Billing computer / POS", { q: 1, w: 150,  h: 8   }),
+  mk("Wi-Fi router",           { q: 1, w: 15,   h: 10  }),
+  mk("Water pump",             { q: 1, w: 500,  h: 0.5 }),
+  mk("Microwave",              { q: 1, w: 1200, h: 0.5 }),
+  mk("Other small equipment",  { q: 1, w: 500,  h: 2   })
+];
+
+const DEFAULTS = {
+  season: "design", psh: 4.5, derate: 75,
+  openAt: 8, openHours: 10,
+  appliances: BASELINE_APPLIANCES(),
+  margin: 15,
+  panelW: 550, panelN: 10,
+  battKwh: 10, dod: 80, rte: 92, startSoc: 100,
+  invKva: 6, simul: 60, pf: 0.8,
+  cloudDays: 2, cloudPct: 35,
+  cPanelLo: 20, cPanelHi: 27,
+  cBattLo: 18000, cBattHi: 26000,
+  cInvLo: 10000, cInvHi: 15000,
+  cMountLo: 7300, cMountHi: 10900,
+  cWireLo: 5500,  cWireHi: 8200,
+  cInstLo: 4600,  cInstHi: 7300,
+  cMonLo: 15000,  cMonHi: 30000,
+  conting: 6, tariff: 8.5, autonomy: 1,
+  /* running costs */
+  backupMode: "grid", backupRate: 8.5, fixedCharge: 500,
+  maintPerKw: 1000, battLife: 10, invLife: 10, insurPct: 0.5, systemLife: 25
+};
+
+const BACKUP_MODES = {
+  grid:   { label: "Grid connection kept as backup", rate: null, note: "The café stays connected and buys the shortfall at the tariff above, plus the monthly standing charge." },
+  diesel: { label: "Diesel generator",               rate: 22,   note: "A small DG set costs far more per unit than grid power once fuel, oil and servicing are counted." },
+  none:   { label: "Nothing — accept the shortfall", rate: 0,    note: "Truly off-grid. The shortfall hours simply go unserved, so the café closes early or runs fewer machines." }
+};
+
+const PRESETS = {
+  baseline: {
+    label: "Report baseline",
+    patch: () => ({ ...structuredClone(DEFAULTS), appliances: BASELINE_APPLIANCES() })
+  },
+  ac: {
+    label: "With air conditioning",
+    patch: () => ({
+      ...structuredClone(DEFAULTS),
+      appliances: [...BASELINE_APPLIANCES(), mk("Split AC 1.5 ton", { h: 8 })],
+      season: "summer", psh: 5.6, panelN: 10, battKwh: 10, invKva: 6
+    })
+  },
+  busy: {
+    label: "Busy weekend",
+    patch: () => ({
+      ...structuredClone(DEFAULTS),
+      openHours: 13, openAt: 8,
+      appliances: [
+        mk("LED ceiling light", { q: 10, h: 13 }), mk("LED track / spot", { q: 6, h: 13 }),
+        mk("Ceiling fan", { q: 5, h: 13 }), mk("Refrigerator", { h: 22 }),
+        mk("Display chiller", { h: 20 }), mk("Espresso machine", { h: 3.5 }),
+        mk("Coffee grinder", { h: 2 }), mk("Blender", { h: 1.5 }),
+        mk("Sandwich press", { h: 1.5 }), mk("Microwave", { h: 1 }),
+        mk("Billing computer / POS", { h: 11 }), mk("Wi-Fi router", { h: 13 }),
+        mk("Music system", { h: 13 }), mk("Water pump", { h: 1 }),
+        mk("Other small equipment", { h: 3 })
+      ]
+    })
+  },
+  lean: {
+    label: "Lean café",
+    patch: () => ({
+      ...structuredClone(DEFAULTS),
+      appliances: [
+        mk("LED ceiling light", { q: 6, w: 9, h: 9 }),
+        mk("Ceiling fan", { q: 3, w: 35, h: 9 }),
+        mk("Refrigerator", { w: 90, h: 20 }),
+        mk("Espresso machine", { w: 1200, h: 1.2 }),
+        mk("Coffee grinder", { h: 0.7 }),
+        mk("Billing computer / POS", { w: 45, h: 8 }),
+        mk("Wi-Fi router", { h: 10 }),
+        mk("Water pump", { h: 0.4 }),
+        mk("Other small equipment", { w: 250, h: 2 })
+      ],
+      panelN: 6, battKwh: 7, invKva: 3.5
+    })
+  },
+  monsoon: {
+    label: "Monsoon stress test",
+    patch: () => ({
+      ...structuredClone(DEFAULTS),
+      season: "monsoon", psh: 3.3, cloudDays: 5, cloudPct: 25
+    })
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   2. STATE
+   ═══════════════════════════════════════════════════════════ */
+
+let state = structuredClone(DEFAULTS);
+let activePreset = "baseline";
+
+const STORE_KEY = "offgrid-cafe-sim-v1";
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ state, activePreset })); } catch (e) { /* storage unavailable */ }
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.state && Array.isArray(parsed.state.appliances)) {
+      state = { ...structuredClone(DEFAULTS), ...parsed.state };
+      activePreset = parsed.activePreset || "custom";
+    }
+  } catch (e) { /* ignore corrupt or blocked storage */ }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   3. HELPERS
+   ═══════════════════════════════════════════════════════════ */
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const sum = a => a.reduce((x, y) => x + y, 0);
+const r1 = v => Math.round(v * 10) / 10;
+const r2 = v => Math.round(v * 100) / 100;
+const fmt = (v, d = 2) => (Number.isFinite(v) ? v : 0).toFixed(d);
+const inr = v => (v < 0 ? "−₹" : "₹") + Math.round(Math.abs(v)).toLocaleString("en-IN");
+const lakh = v => "₹" + (v / 100000).toFixed(2) + " L";
+const pct = v => Math.round(v) + "%";
+const hhmm = h => String(((h % 24) + 24) % 24).padStart(2, "0") + ":00";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function niceCeil(v) {
+  if (v <= 0) return 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / mag;
+  const step = n <= 1 ? 1 : n <= 1.5 ? 1.5 : n <= 2 ? 2 : n <= 3 ? 3 : n <= 5 ? 5 : 10;
+  return step * mag;
+}
+function gauss(h, c, w) {
+  let d = Math.abs(h - c);
+  d = Math.min(d, 24 - d);
+  return Math.exp(-(d * d) / (2 * w * w));
+}
+function openMask(openAt, hours) {
+  const m = Array(24).fill(false);
+  const n = clamp(Math.round(hours), 1, 24);
+  for (let i = 0; i < n; i++) m[(Math.round(openAt) + i) % 24] = true;
+  return m;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   4. ENGINE
+   ═══════════════════════════════════════════════════════════ */
+
+function patternWeights(pat, mask) {
+  const w = Array(24).fill(0);
+  for (let h = 0; h < 24; h++) {
+    const open = mask[h];
+    switch (pat) {
+      case "always":  w[h] = 1; break;
+      case "open":    w[h] = open ? 1 : 0; break;
+      case "closed":  w[h] = open ? 0 : 1; break;
+      case "peaks":   w[h] = open ? (0.30 + 0.9 * gauss(h, 9.5, 1.3) + 1.5 * gauss(h, 13.5, 1.7) + 1.0 * gauss(h, 19, 1.7)) : 0; break;
+      case "morning": w[h] = open ? (0.05 + gauss(h, 9, 1.6)) : 0; break;
+      case "evening": w[h] = open ? (0.05 + gauss(h, 19, 1.8)) : 0; break;
+      default:        w[h] = open ? 1 : 0;
+    }
+  }
+  if (sum(w) <= 0) return Array(24).fill(1 / 24);
+  const t = sum(w);
+  return w.map(x => x / t);
+}
+
+function applianceEnergy(a) {
+  return (Number(a.q) || 0) * (Number(a.w) || 0) * (Number(a.h) || 0) / 1000;
+}
+
+function buildLoad(st) {
+  const mask = openMask(st.openAt, st.openHours);
+  const profile = Array(24).fill(0);
+  const rows = st.appliances.map(a => {
+    const e = applianceEnergy(a);
+    const wts = patternWeights(a.pat, mask);
+    for (let h = 0; h < 24; h++) profile[h] += e * wts[h];
+    return { ...a, kwh: e };
+  });
+  const raw = sum(rows.map(r => r.kwh));
+  /* the simulation runs on what the appliances actually use; the design margin
+     is headroom applied to the SIZING, not an extra load the café really draws */
+  return { rows, raw, target: raw * (1 + st.margin / 100), mask, profile };
+}
+
+function buildPv(st) {
+  const s = SEASONS[st.season] || SEASONS.design;
+  const kwp = st.panelN * st.panelW / 1000;
+  const daily = kwp * st.psh * (st.derate / 100);
+  const w = Array(24).fill(0);
+  for (let h = 0; h < 24; h++) {
+    const t = h + 0.5;
+    if (t > s.sr && t < s.ss) w[h] = Math.pow(Math.sin(Math.PI * (t - s.sr) / (s.ss - s.sr)), 1.22);
+  }
+  const t = sum(w) || 1;
+  return { kwp, daily, profile: w.map(x => x / t * daily), sunrise: s.sr, sunset: s.ss };
+}
+
+/* hour-by-hour battery simulation over `days` days */
+function simulate(st, load, pv, days, weather) {
+  const usable = st.battKwh * (st.dod / 100);
+  const eff = Math.sqrt(clamp(st.rte, 50, 100) / 100);
+  const powerCap = st.invKva * st.pf;     /* kW limit on charge and discharge */
+  let soc = usable * (st.startSoc / 100);
+
+  const trace = [], unmetHours = [];
+  let direct = 0, toBatt = 0, fromBatt = 0, curtail = 0, unmet = 0, totalLoad = 0, totalGen = 0;
+  let minSoc = usable > 0 ? Infinity : 0;
+  const perDay = [];
+
+  for (let d = 0; d < days; d++) {
+    const f = weather[d];
+    let dGen = 0, dLoad = 0, dUnmet = 0, dFromBatt = 0;
+    for (let h = 0; h < 24; h++) {
+      const gen = pv.profile[h] * f;
+      const ld = load.profile[h];
+      totalGen += gen; totalLoad += ld; dGen += gen; dLoad += ld;
+
+      const dir = Math.min(gen, ld);
+      direct += dir;
+      const surplus = gen - dir, deficit = ld - dir;
+      let short = 0;
+
+      if (surplus > 0) {
+        const room = (usable - soc) / eff;
+        const charge = Math.min(surplus, room, powerCap);
+        soc += charge * eff; toBatt += charge; curtail += surplus - charge;
+      }
+      if (deficit > 0) {
+        const avail = Math.min(soc * eff, powerCap);
+        const served = Math.min(deficit, avail);
+        soc -= served / eff; fromBatt += served; dFromBatt += served;
+        short = Math.max(0, deficit - served);
+        if (short > 1e-6) { unmet += short; dUnmet += short; unmetHours.push({ d, h, kwh: short }); }
+      }
+      soc = clamp(soc, 0, usable);
+      if (soc < minSoc) minSoc = soc;
+      trace.push({ d, h, soc, pct: usable > 0 ? soc / usable * 100 : 0, gen, load: ld, unmet: short });
+    }
+    perDay.push({ d, f, gen: dGen, load: dLoad, unmet: dUnmet, fromBatt: dFromBatt, endSoc: usable > 0 ? soc / usable * 100 : 0 });
+  }
+  if (!Number.isFinite(minSoc)) minSoc = 0;
+  return { trace, perDay, usable, direct, toBatt, fromBatt, curtail, unmet, totalLoad, totalGen, minSoc, unmetHours, powerCap };
+}
+
+function weatherWeek(st) {
+  const w = Array(7).fill(1);
+  const n = clamp(Math.round(st.cloudDays), 0, 7);
+  for (let i = 0; i < n; i++) w[(2 + i) % 7] = st.cloudPct / 100;
+  return w;
+}
+
+/* smallest nominal battery that gets the configured array through the simulated
+   week without a shortfall — null when no amount of storage can (generation is
+   the binding constraint, not capacity) */
+function sizeBatteryForWeek(st, load, pv, weather) {
+  const probe = kwh => simulate({ ...st, battKwh: kwh }, load, pv, 7, weather).unmet;
+  if (probe(st.battKwh) < 0.05 && st.battKwh === 0) return 0;
+  if (probe(0) < 0.05) return 0;
+  const MAX = 400;
+  if (probe(MAX) > 0.05) return null;
+  let lo = 0, hi = MAX;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    if (probe(mid) > 0.05) lo = mid; else hi = mid;
+  }
+  return Math.ceil(hi * 2) / 2;
+}
+
+function recommend(st, load, pv, weather) {
+  /* array, test 1: cover the design-day target in the selected season — the
+     method used in the project report */
+  const kwpReq = load.target / Math.max(0.1, st.psh * (st.derate / 100));
+  const panelsReq = Math.max(1, Math.ceil(kwpReq * 1000 / st.panelW));
+
+  /* array, test 2: make the week's total energy, cloudy days included. A design
+     day says nothing about a run of bad weather, and off-grid has no grid to
+     borrow from. */
+  const equivClearDays = sum(weather);
+  const kwpWeek = (load.target * 7) / Math.max(0.1, st.psh * (st.derate / 100) * Math.max(0.1, equivClearDays));
+  const panelsWeek = Math.max(1, Math.ceil(kwpWeek * 1000 / st.panelW));
+  const panelsFinal = Math.max(panelsReq, panelsWeek);
+
+  /* storage: the energy the battery actually has to deliver on a clear design day,
+     measured with storage treated as unlimited, then grossed up for depth and losses */
+  const eff = Math.sqrt(clamp(st.rte, 50, 100) / 100);
+  let need = 0;
+  for (let h = 0; h < 24; h++) need += Math.max(0, load.profile[h] - pv.profile[h]);
+  const usableReq = need * (1 + st.margin / 100) * st.autonomy / eff;
+  const battReq = Math.ceil((usableReq / (st.dod / 100)) * 2) / 2;
+
+  /* inverter: connected load with a simultaneity allowance, or the largest single
+     appliance at start-up surge, whichever is greater */
+  const connected = sum(st.appliances.map(a => (Number(a.q) || 0) * (Number(a.w) || 0))) / 1000;
+  const biggest = Math.max(0, ...st.appliances.map(a => (Number(a.w) || 0) * (Number(a.surge) || 1) / 1000));
+  const kvaReq = Math.max(connected * (st.simul / 100), biggest) / st.pf;
+  const SIZES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7.5, 8, 10, 12.5, 15, 20, 25, 30];
+  const invReq = SIZES.find(s => s >= kvaReq) || Math.ceil(kvaReq);
+
+  /* storage sized against the RECOMMENDED array, so applying every
+     recommendation at once gives a system that actually holds together */
+  const pvRec = buildPv({ ...st, panelN: panelsFinal });
+  const weekRaw = sizeBatteryForWeek(st, load, pvRec, weather);
+  const weekReq = weekRaw === null ? null : Math.ceil(weekRaw * (1 + st.margin / 100) * 2) / 2;
+  const battFinal = weekReq === null ? battReq : Math.max(battReq, weekReq);
+
+  return { kwpReq, panelsReq, kwpWeek, panelsWeek, panelsFinal, battReq, usableReq, invReq, kvaReq,
+           connected, biggest, storageNeed: need, weekReq, battFinal, equivClearDays };
+}
+
+function costModel(st, sim) {
+  const kwp = st.panelN * st.panelW / 1000;
+  const items = [
+    ["Solar panels", `${st.panelN} × ${st.panelW} W = ${r2(kwp)} kWp`, kwp * 1000 * st.cPanelLo, kwp * 1000 * st.cPanelHi],
+    ["Off-grid inverter", `${st.invKva} kVA`, st.invKva * st.cInvLo, st.invKva * st.cInvHi],
+    ["Battery bank", `${st.battKwh} kWh nominal LFP`, st.battKwh * st.cBattLo, st.battKwh * st.cBattHi],
+    ["Mounting structure", `for ${r2(kwp)} kWp`, kwp * st.cMountLo, kwp * st.cMountHi],
+    ["Wiring & protection", "isolators, breakers, SPD, earthing", kwp * st.cWireLo, kwp * st.cWireHi],
+    ["Installation & testing", "labour and commissioning", kwp * st.cInstLo, kwp * st.cInstHi],
+    ["AI monitoring", "meter, sensors, controller", st.cMonLo, st.cMonHi]
+  ];
+  const subLo = sum(items.map(i => i[2])), subHi = sum(items.map(i => i[3]));
+  const cLo = subLo * st.conting / 100, cHi = subHi * st.conting / 100;
+  items.push(["Contingency", st.conting + "% of subtotal", cLo, cHi]);
+  const lo = subLo + cLo, hi = subHi + cHi, mid = (lo + hi) / 2;
+
+  const annualLoad   = sim.totalLoad / 7 * 365;
+  const solarServed  = (sim.totalLoad - sim.unmet) / 7 * 365;
+  const backupKwh    = sim.unmet / 7 * 365;
+  const annualSaving = solarServed * st.tariff;
+
+  /* funds set aside now for the parts that do not last the life of the array */
+  const battMid = st.battKwh * (st.cBattLo + st.cBattHi) / 2;
+  const invMid  = st.invKva  * (st.cInvLo  + st.cInvHi)  / 2;
+  const keepsGrid = st.backupMode === "grid";
+
+  const opex = [
+    ["Backup electricity", st.backupMode === "none"
+        ? `${Math.round(backupKwh).toLocaleString("en-IN")} kWh/yr simply goes unserved`
+        : `${Math.round(backupKwh).toLocaleString("en-IN")} kWh/yr at ₹${st.backupRate}/kWh`,
+      backupKwh * (st.backupMode === "none" ? 0 : st.backupRate)],
+    ["Connection standing charge", keepsGrid ? `₹${st.fixedCharge}/month to keep the meter live` : "no grid connection kept",
+      keepsGrid ? st.fixedCharge * 12 : 0],
+    ["Cleaning & maintenance", `₹${st.maintPerKw.toLocaleString("en-IN")} per kWp a year — washing, checks, AMC`, kwp * st.maintPerKw],
+    ["Battery replacement fund", `${inr(battMid)} set aside over ${st.battLife} years`, st.battLife > 0 ? battMid / st.battLife : 0],
+    ["Inverter replacement fund", `${inr(invMid)} set aside over ${st.invLife} years`, st.invLife > 0 ? invMid / st.invLife : 0],
+    ["Insurance & sundries", `${st.insurPct}% of the capital cost a year`, mid * st.insurPct / 100]
+  ];
+  const opexTotal = sum(opex.map(o => o[2]));
+
+  /* the same café on grid power alone, as the thing to compare against */
+  const gridEnergy = annualLoad * st.tariff;
+  const gridFixed  = st.fixedCharge * 12;
+  const gridOnly   = gridEnergy + gridFixed;
+
+  const netSaving = gridOnly - opexTotal;
+  const payback   = netSaving > 0 ? mid / netSaving : Infinity;
+  const lcoe      = annualLoad > 0 && st.systemLife > 0
+      ? (mid / st.systemLife + opexTotal) / annualLoad : 0;
+
+  /* grid tariff at which the grid-only bill equals this system's running cost */
+  const breakEvenTariff = annualLoad > 0 ? (opexTotal - gridFixed) / annualLoad : 0;
+
+  return { items, lo, hi, mid, opex, opexTotal, annualLoad, solarServed, backupKwh, breakEvenTariff,
+           annualSaving, gridEnergy, gridFixed, gridOnly, netSaving, payback, lcoe,
+           gridNeed: backupKwh, co2: solarServed * 0.716 };
+}
+
+function computeAll() {
+  const st = state;
+  const load = buildLoad(st);
+  const pv = buildPv(st);
+  const weather = weatherWeek(st);
+  const week = simulate(st, load, pv, 7, weather);
+  const day = simulate(st, load, pv, 1, [1]);
+  const rec = recommend(st, load, pv, weather);
+  const cost = costModel(st, week);
+  return { st, load, pv, week, day, rec, cost };
+}
+
+/* ═══════════════════════════════════════════════════════════
+   5. CHARTS  (inline SVG, built from the computed model)
+   ═══════════════════════════════════════════════════════════ */
+
+const W = 860, PAD = { l: 52, r: 18, t: 18, b: 34 };
+
+function axisY(svg, H, ymax, unit) {
+  const innerH = H - PAD.t - PAD.b;
+  let out = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = ymax * i / 4, y = PAD.t + innerH - innerH * i / 4;
+    out += `<line x1="${PAD.l}" y1="${y}" x2="${W - PAD.r}" y2="${y}" stroke="var(--grid)" stroke-width="1"/>`;
+    out += `<text x="${PAD.l - 9}" y="${y + 4}" text-anchor="end" font-size="11" font-family="IBM Plex Mono, monospace" fill="var(--muted)">${v >= 10 ? v.toFixed(0) : v.toFixed(1)}</text>`;
+  }
+  out += `<text x="${PAD.l - 9}" y="${PAD.t - 6}" text-anchor="end" font-size="10" font-family="IBM Plex Mono, monospace" fill="var(--muted)">${unit}</text>`;
+  return out;
+}
+
+function drawDayChart(m) {
+  const H = 280, innerW = W - PAD.l - PAD.r, innerH = H - PAD.t - PAD.b;
+  const ymax = niceCeil(Math.max(...m.load.profile, ...m.pv.profile, 0.4));
+  const x = h => PAD.l + h / 24 * innerW;
+  const y = v => PAD.t + innerH - clamp(v / ymax, 0, 1) * innerH;
+
+  const pts = arr => {
+    let p = `${x(0)},${y(arr[0])}`;
+    for (let h = 0; h < 24; h++) p += ` ${x(h + 0.5)},${y(arr[h])}`;
+    return p + ` ${x(24)},${y(arr[23])}`;
+  };
+  const area = arr => `M ${x(0)},${y(0)} L ` + pts(arr).replace(/ /g, " L ") + ` L ${x(24)},${y(0)} Z`;
+
+  let s = "";
+  /* opening-hours band */
+  let runStart = null;
+  for (let h = 0; h <= 24; h++) {
+    const on = h < 24 && m.load.mask[h];
+    if (on && runStart === null) runStart = h;
+    if (!on && runStart !== null) {
+      s += `<rect x="${x(runStart)}" y="${PAD.t}" width="${x(h) - x(runStart)}" height="${innerH}" fill="var(--surface-2)"/>`;
+      runStart = null;
+    }
+  }
+  s += axisY(null, H, ymax, "kW");
+  for (let h = 0; h <= 24; h += 3) {
+    s += `<text x="${x(h)}" y="${H - PAD.b + 17}" text-anchor="middle" font-size="11" font-family="IBM Plex Mono, monospace" fill="var(--muted)">${String(h % 24).padStart(2, "0")}</text>`;
+  }
+  s += `<line x1="${PAD.l}" y1="${PAD.t + innerH}" x2="${W - PAD.r}" y2="${PAD.t + innerH}" stroke="var(--axis)" stroke-width="1"/>`;
+
+  s += `<path d="${area(m.pv.profile)}" fill="var(--s-solar-f)"/>`;
+  s += `<path d="${area(m.load.profile)}" fill="var(--s-load-f)"/>`;
+  s += `<polyline points="${pts(m.pv.profile)}" fill="none" stroke="var(--s-solar)" stroke-width="2" stroke-linejoin="round"/>`;
+  s += `<polyline points="${pts(m.load.profile)}" fill="none" stroke="var(--s-load)" stroke-width="2" stroke-linejoin="round"/>`;
+
+  /* direct labels on the two peaks */
+  const pk = (arr, color, label) => {
+    let bi = 0; for (let h = 1; h < 24; h++) if (arr[h] > arr[bi]) bi = h;
+    if (arr[bi] <= 0) return "";
+    const px = x(bi + 0.5), py = y(arr[bi]);
+    const anchor = px > W - 150 ? "end" : "start";
+    const dx = anchor === "end" ? -10 : 10;
+    return `<circle cx="${px}" cy="${py}" r="4" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`
+      + `<text x="${px + dx}" y="${py - 9}" text-anchor="${anchor}" font-size="11.5" font-family="IBM Plex Mono, monospace" font-weight="600" fill="var(--ink)">${fmt(arr[bi], 2)} kW</text>`
+      + `<text x="${px + dx}" y="${py + 3}" text-anchor="${anchor}" font-size="10.5" fill="var(--muted)">${label}</text>`;
+  };
+  s += pk(m.pv.profile, "var(--s-solar)", "solar peak");
+  s += pk(m.load.profile, "var(--s-load)", "demand peak");
+
+  s += `<g id="dayHover" style="opacity:0"><line y1="${PAD.t}" y2="${PAD.t + innerH}" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="3 3"/>`
+     + `<circle r="4.5" fill="var(--s-solar)" stroke="var(--surface)" stroke-width="2"/><circle r="4.5" fill="var(--s-load)" stroke="var(--surface)" stroke-width="2"/></g>`;
+  s += `<rect id="dayHit" x="${PAD.l}" y="${PAD.t}" width="${innerW}" height="${innerH}" fill="transparent" style="cursor:crosshair"/>`;
+  return { svg: s, x, y, innerW, innerH, H };
+}
+
+function drawWeekChart(m) {
+  const H = 260, innerW = W - PAD.l - PAD.r, innerH = H - PAD.t - PAD.b - 14;
+  const N = m.week.trace.length;
+  const x = i => PAD.l + i / N * innerW;
+  const y = p => PAD.t + innerH - clamp(p / 100, 0, 1) * innerH;
+  const wk = weatherWeek(state);
+
+  let s = "";
+  for (let d = 0; d < 7; d++) {
+    if (d % 2 === 1) s += `<rect x="${x(d * 24)}" y="${PAD.t}" width="${x(24) - x(0)}" height="${innerH}" fill="var(--surface-2)"/>`;
+    const cx = x(d * 24 + 12);
+    const cloudy = wk[d] < 1;
+    s += `<text x="${cx}" y="${PAD.t + innerH + 17}" text-anchor="middle" font-size="11" font-family="IBM Plex Mono, monospace" fill="var(--muted)">Day ${d + 1}</text>`;
+    s += `<text x="${cx}" y="${PAD.t + innerH + 31}" text-anchor="middle" font-size="10.5" fill="${cloudy ? "var(--muted)" : "var(--muted)"}">${cloudy ? "cloudy" : "clear"}</text>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const v = 25 * i, yy = y(v);
+    s += `<line x1="${PAD.l}" y1="${yy}" x2="${W - PAD.r}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${PAD.l - 9}" y="${yy + 4}" text-anchor="end" font-size="11" font-family="IBM Plex Mono, monospace" fill="var(--muted)">${v}</text>`;
+  }
+  s += `<text x="${PAD.l - 9}" y="${PAD.t - 6}" text-anchor="end" font-size="10" font-family="IBM Plex Mono, monospace" fill="var(--muted)">% usable</text>`;
+
+  let pts = "", areaPts = "";
+  m.week.trace.forEach((t, i) => { const p = `${x(i + 0.5)},${y(t.pct)}`; pts += (i ? " " : "") + p; });
+  areaPts = `${PAD.l},${y(0)} ` + pts + ` ${W - PAD.r},${y(m.week.trace[N - 1].pct)} ${W - PAD.r},${y(0)}`;
+  s += `<polygon points="${areaPts}" fill="var(--s-batt-f)"/>`;
+  s += `<polyline points="${pts}" fill="none" stroke="var(--s-batt)" stroke-width="2" stroke-linejoin="round"/>`;
+
+  /* shortfall ticks on the baseline */
+  const byHour = new Set(m.week.unmetHours.map(u => u.d * 24 + u.h));
+  byHour.forEach(i => {
+    s += `<rect x="${x(i)}" y="${PAD.t + innerH - 3}" width="${Math.max(2, x(1) - x(0))}" height="6" fill="var(--critical)" rx="1"/>`;
+  });
+  if (byHour.size) {
+    const lbl = `⚠ ${byHour.size} h of shortfall`;
+    const wpx = lbl.length * 6.4 + 18;
+    s += `<rect x="${W - PAD.r - wpx}" y="${PAD.t + 1}" width="${wpx}" height="19" rx="5" fill="var(--surface)" stroke="var(--critical)" stroke-opacity="0.4"/>`;
+    s += `<text x="${W - PAD.r - 9}" y="${PAD.t + 14.5}" text-anchor="end" font-size="11.5" font-weight="600" fill="var(--critical)">${lbl}</text>`;
+  }
+
+  /* minimum marker, direct-labelled */
+  let mi = 0;
+  m.week.trace.forEach((t, i) => { if (t.pct < m.week.trace[mi].pct) mi = i; });
+  const mx = x(mi + 0.5), my = y(m.week.trace[mi].pct);
+  const anchor = mx > W - 170 ? "end" : "start";
+  s += `<circle cx="${mx}" cy="${my}" r="4" fill="var(--s-batt)" stroke="var(--surface)" stroke-width="2"/>`;
+  s += `<text x="${mx + (anchor === "end" ? -10 : 10)}" y="${my - 8}" text-anchor="${anchor}" font-size="11.5" font-family="IBM Plex Mono, monospace" font-weight="600" fill="var(--ink)">low ${Math.round(m.week.trace[mi].pct)}%</text>`;
+
+  s += `<line x1="${PAD.l}" y1="${PAD.t + innerH}" x2="${W - PAD.r}" y2="${PAD.t + innerH}" stroke="var(--axis)" stroke-width="1"/>`;
+  s += `<g id="weekHover" style="opacity:0"><line y1="${PAD.t}" y2="${PAD.t + innerH}" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="3 3"/><circle r="4.5" fill="var(--s-batt)" stroke="var(--surface)" stroke-width="2"/></g>`;
+  s += `<rect id="weekHit" x="${PAD.l}" y="${PAD.t}" width="${innerW}" height="${innerH}" fill="transparent" style="cursor:crosshair"/>`;
+  return { svg: s, x, y, N, H };
+}
+
+/* ═══════════════════════════════════════════════════════════
+   6. RENDER
+   ═══════════════════════════════════════════════════════════ */
+
+const $ = id => document.getElementById(id);
+let model = null, dayGeom = null, weekGeom = null;
+
+function buildStaticControls() {
+  $("presets").innerHTML = Object.entries(PRESETS)
+    .map(([k, p]) => `<button class="chip" type="button" data-preset="${k}" aria-pressed="false">${p.label}</button>`).join("");
+  $("season").innerHTML = Object.entries(SEASONS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join("");
+  $("backupMode").innerHTML = Object.entries(BACKUP_MODES).map(([k, b]) => `<option value="${k}">${b.label}</option>`).join("");
+  $("openAt").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hhmm(h)}</option>`).join("");
+  $("panelW").innerHTML = [330, 400, 450, 500, 540, 550, 585, 620, 700].map(w => `<option value="${w}">${w} W</option>`).join("");
+  $("libSel").innerHTML = `<option value="">Choose equipment…</option>` + LIBRARY.map(([cat, items]) =>
+    `<optgroup label="${esc(cat)}">` + items.map(i => `<option value="${esc(i.name)}">${esc(i.name)} · ${i.w} W</option>`).join("") + "</optgroup>").join("");
+}
+
+function syncInputs() {
+  document.querySelectorAll("[data-bind]").forEach(el => {
+    const k = el.dataset.bind;
+    if (state[k] !== undefined) el.value = state[k];
+  });
+  $("pshVal").textContent = state.psh + " h";
+  $("derateVal").textContent = state.derate + "%";
+  $("openHoursVal").textContent = state.openHours + " h";
+  $("marginVal").textContent = "+" + state.margin + "%";
+  $("dodVal").textContent = state.dod + "%";
+  $("rteVal").textContent = state.rte + "%";
+  $("startSocVal").textContent = state.startSoc + "%";
+  $("simulVal").textContent = state.simul + "%";
+  $("cloudDaysVal").textContent = state.cloudDays;
+  $("cloudPctVal").textContent = state.cloudPct + "%";
+  $("contingVal").textContent = state.conting + "%";
+  $("insurVal").textContent = state.insurPct + "%";
+  $("backupHint").textContent = (BACKUP_MODES[state.backupMode] || BACKUP_MODES.grid).note;
+  $("seasonHint").textContent = (SEASONS[state.season] || SEASONS.design).note;
+  $("closeHint").textContent = `Open ${hhmm(state.openAt)} to ${hhmm(state.openAt + state.openHours)} — ${state.openHours} hours. Appliances marked “all day”, such as the refrigerator, keep running outside these hours.`;
+  $("arrayHint").textContent = `Array = ${state.panelN} × ${state.panelW} W = ${r2(state.panelN * state.panelW / 1000)} kWp. Roughly ${Math.ceil(state.panelN * state.panelW / 200 * 1.3)} m² of roof including walkways and tilt spacing.`;
+  document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.preset === activePreset)));
+}
+
+function renderAppliances() {
+  const mask = openMask(state.openAt, state.openHours);
+  $("appList").innerHTML = state.appliances.map((a, i) => `
+    <div class="app-row">
+      <div class="nm" title="${esc(a.name)} · ${esc(a.cat || "")}">${esc(a.name)}<select class="pat" data-idx="${i}" data-field="pat" aria-label="When ${esc(a.name)} runs">${
+        ["always", "open", "peaks", "morning", "evening", "closed"].map(p => `<option value="${p}"${p === a.pat ? " selected" : ""}>runs: ${patLabel(p)}</option>`).join("")
+      }</select></div>
+      <input type="number" value="${a.q}" min="0" max="999" step="1"   data-idx="${i}" data-field="q" aria-label="Quantity of ${esc(a.name)}">
+      <input type="number" value="${a.w}" min="0" max="20000" step="5" data-idx="${i}" data-field="w" aria-label="Watts for ${esc(a.name)}">
+      <input type="number" value="${a.h}" min="0" max="24" step="0.5"  data-idx="${i}" data-field="h" aria-label="Hours per day for ${esc(a.name)}">
+      <button class="kill" type="button" data-remove="${i}" aria-label="Remove ${esc(a.name)}">×</button>
+    </div>`).join("") || `<p class="hint" style="margin:0">No equipment yet — add something from the list below.</p>`;
+  $("rawTotal").textContent = fmt(sum(state.appliances.map(applianceEnergy)), 2) + " kWh";
+  void mask;
+}
+const patLabel = p => ({ always: "all day", open: "opening hours", peaks: "rush hours", morning: "morning", evening: "evening", closed: "after closing" }[p] || p);
+
+function renderTiles(m) {
+  const cov = m.load.target > 0 ? m.pv.daily / m.load.target * 100 : 0;
+  const solarFrac = m.week.totalLoad > 0 ? (m.week.totalLoad - m.week.unmet) / m.week.totalLoad * 100 : 0;
+  const covPill = cov >= 115 ? "good" : cov >= 95 ? "warning" : "critical";
+  const unmetPill = m.week.unmet < 0.5 ? "good" : m.week.unmet < 5 ? "warning" : "critical";
+  const socPill = m.week.usable <= 0 ? "critical" : (m.week.minSoc / m.week.usable * 100) > 25 ? "good" : (m.week.minSoc / m.week.usable * 100) > 8 ? "warning" : "critical";
+
+  const c = m.cost;
+  const payTxt = Number.isFinite(c.payback) ? fmt(c.payback, 1) + " yr payback" : "no payback";
+  const payPill = !Number.isFinite(c.payback) ? "critical" : c.payback <= state.systemLife * 0.5 ? "good" : c.payback <= state.systemLife ? "warning" : "critical";
+  const tiles = [
+    ["Daily consumption", fmt(m.load.raw, 2), "kWh", `${state.appliances.length} items · ${fmt(m.load.target, 2)} kWh with the +${state.margin}% sizing margin`],
+    ["Solar generation", fmt(m.pv.daily, 1), "kWh/day", `${r2(m.pv.kwp)} kWp × ${state.psh} h × ${state.derate}%`],
+    ["Coverage of target", Math.round(cov) + "%", "", pillHtml(covPill, cov >= 115 ? "comfortable" : cov >= 95 ? "no headroom" : "undersized")],
+    ["Shortfall this week", fmt(m.week.unmet, 1), "kWh", pillHtml(unmetPill, m.week.unmet < 0.5 ? "self-sufficient" : m.week.unmetHours.length + " hours short")],
+    ["One-time cost", lakh(c.mid), "", `range ${lakh(c.lo)} – ${lakh(c.hi)}`],
+    ["Running cost", inr(c.opexTotal / 12), "/month", `${inr(c.gridOnly / 12)}/month on grid power alone`],
+    ["Net saving", inr(c.netSaving), "/year", pillHtml(payPill, payTxt)],
+    ["Effective cost", "₹" + fmt(c.lcoe, 2), "/kWh", `over ${state.systemLife} years · grid tariff ₹${state.tariff}`]
+  ];
+  void solarFrac; void socPill;
+  $("tiles").innerHTML = tiles.map(([k, v, u, d]) =>
+    `<div class="tile"><span class="k">${k}</span><span class="v">${v}${u ? `<span class="u">${u}</span>` : ""}</span><span class="d">${d}</span></div>`).join("");
+}
+const pillHtml = (cls, text) => `<span class="pill ${cls}"><span class="dot"></span>${text}</span>`;
+
+function renderVerdict(m) {
+  const cov = m.load.target > 0 ? m.pv.daily / m.load.target * 100 : 0;
+  const short = m.week.unmet;
+  const hrs = m.week.unmetHours.length;
+  const season = (SEASONS[state.season] || SEASONS.design).short;
+  let v = `A ${r2(m.pv.kwp)} kWp array makes about <strong>${fmt(m.pv.daily, 1)} kWh</strong> on ${season} — <strong>${Math.round(cov)}%</strong> of the ${fmt(m.load.target, 1)} kWh this café needs. `;
+  if (short < 0.5) {
+    v += `Across a week with ${state.cloudDays} cloudy ${state.cloudDays === 1 ? "day" : "days"}, the ${state.battKwh} kWh battery carries every evening with the charge never falling below <strong>${Math.round(m.week.minSoc / Math.max(m.week.usable, 1e-9) * 100)}%</strong>. The café runs off-grid.`;
+  } else {
+    v += `But across a week with ${state.cloudDays} cloudy ${state.cloudDays === 1 ? "day" : "days"} the battery runs flat for <strong>${hrs} hours</strong> and <strong>${fmt(short, 1)} kWh</strong> has to come from the grid or a backup generator. `;
+    if (m.rec.weekReq === null) {
+      v += `No battery size fixes this — across the whole week the array makes less energy than the café uses, so the array is the binding constraint. Add panels first.`;
+    } else if (cov < 100) {
+      v += `The array is the binding constraint: it does not even cover an average day. Add panels first — about ${m.rec.panelsFinal} of them at ${state.panelW} W.`;
+    } else {
+      v += m.rec.panelsFinal > state.panelN
+        ? `Generation is sufficient on an average day but not across this week. <strong>${m.rec.panelsFinal} panels and ${m.rec.battFinal} kWh</strong> of storage would close the gap — or keep this system and accept a grid or generator fallback for those hours.`
+        : `Generation is sufficient; it is <em>storage</em> that runs out. About <strong>${m.rec.battFinal} kWh</strong> of battery would carry the café through this week — or keep the smaller bank and accept a grid or generator fallback for those hours.`;
+    }
+  }
+  const c2 = m.cost;
+  v += ` <span style="display:block;margin-top:9px">Building it costs about <strong>${lakh(c2.mid)}</strong> once. Running it costs <strong>${inr(c2.opexTotal / 12)} a month</strong> against <strong>${inr(c2.gridOnly / 12)}</strong> for the same café on grid power — `
+    + (c2.netSaving > 0
+        ? `a saving of <strong>${inr(c2.netSaving)} a year</strong>, paying the build back in <strong>${Number.isFinite(c2.payback) ? fmt(c2.payback, 1) + " years" : "—"}</strong>.</span>`
+        : `so at today's tariff it costs <strong>${inr(-c2.netSaving)} a year more</strong> to run than the grid. Independence, not savings, is what this buys.</span>`);
+  $("verdict").innerHTML = v;
+  $("dayCtx").textContent = `${(SEASONS[state.season] || SEASONS.design).label} · ${state.psh} peak sun hours`;
+  const sf = m.week.totalLoad > 0 ? (m.week.totalLoad - m.week.unmet) / m.week.totalLoad * 100 : 0;
+  $("weekStats").innerHTML = `<strong>${Math.round(sf)}%</strong> of the week's ${fmt(m.week.totalLoad, 1)} kWh came from the system · lowest charge <strong>${m.week.usable > 0 ? Math.round(m.week.minSoc / m.week.usable * 100) + "%" : "no battery"}</strong> of ${fmt(m.week.usable, 1)} kWh usable · <strong>${fmt(m.week.curtail, 1)} kWh</strong> of solar went unused because the battery was already full.`;
+  $("weekCtx").textContent = `${state.cloudDays} cloudy ${state.cloudDays === 1 ? "day" : "days"} at ${state.cloudPct}% output · battery ${state.battKwh} kWh @ ${state.dod}% usable`;
+}
+
+function renderCharts(m) {
+  dayGeom = drawDayChart(m);
+  $("dayChart").innerHTML = dayGeom.svg;
+  weekGeom = drawWeekChart(m);
+  $("weekChart").innerHTML = weekGeom.svg;
+  wireHover();
+
+  $("dayTable").innerHTML = `<table><thead><tr><th>Hour</th><th class="num">Solar kW</th><th class="num">Load kW</th><th class="num">Net kW</th><th>Status</th></tr></thead><tbody>`
+    + Array.from({ length: 24 }, (_, h) => {
+      const g = m.pv.profile[h], l = m.load.profile[h], n = g - l;
+      return `<tr><td class="num">${hhmm(h)}</td><td class="num">${fmt(g, 2)}</td><td class="num">${fmt(l, 2)}</td><td class="num">${n >= 0 ? "+" : ""}${fmt(n, 2)}</td><td>${n >= 0 ? "charging / direct" : "battery covering"}</td></tr>`;
+    }).join("") + "</tbody></table>";
+
+  $("weekTable").innerHTML = `<table><thead><tr><th>Day</th><th>Sky</th><th class="num">Solar kWh</th><th class="num">Load kWh</th><th class="num">From battery</th><th class="num">Shortfall</th><th class="num">End charge</th></tr></thead><tbody>`
+    + m.week.perDay.map(d => `<tr><td>Day ${d.d + 1}</td><td>${d.f < 1 ? "cloudy" : "clear"}</td><td class="num">${fmt(d.gen, 2)}</td><td class="num">${fmt(d.load, 2)}</td><td class="num">${fmt(d.fromBatt, 2)}</td><td class="num" ${d.unmet > 0.01 ? 'style="color:var(--critical);font-weight:600"' : ""}>${fmt(d.unmet, 2)}</td><td class="num">${Math.round(d.endSoc)}%</td></tr>`).join("")
+    + "</tbody></table>";
+}
+
+function renderFlow(m) {
+  const w = m.week;
+  const genSegs = [
+    ["Straight to the café", w.direct, "var(--s-load)"],
+    ["Stored in the battery", w.toBatt, "var(--s-batt)"],
+    ["Unused (battery full)", w.curtail, "var(--line-strong)"]
+  ];
+  const loadSegs = [
+    ["Solar, directly", w.direct, "var(--s-solar)"],
+    ["From the battery", w.fromBatt, "var(--s-batt)"],
+    ["Grid or backup needed", w.unmet, "var(--critical)"]
+  ];
+  const strip = (segs, total) => segs.map(([, v, c]) =>
+    `<div class="flow-seg" style="width:${total > 0 ? Math.max(0.4, v / total * 100) : 0}%;background:${c}"></div>`).join("");
+  const key = (segs, total) => segs.map(([n, v, c]) =>
+    `<div><i style="background:${c}"></i>${n} <b>${fmt(v, 1)} kWh</b> <span style="color:var(--muted)">${total > 0 ? Math.round(v / total * 100) : 0}%</span></div>`).join("");
+
+  const gt = sum(genSegs.map(s => s[1])), lt = sum(loadSegs.map(s => s[1]));
+  $("flowGen").innerHTML = strip(genSegs, gt);
+  $("flowGenKey").innerHTML = key(genSegs, gt);
+  $("flowLoad").innerHTML = strip(loadSegs, lt);
+  $("flowLoadKey").innerHTML = key(loadSegs, lt);
+}
+
+function renderBars(m) {
+  const rows = [...m.load.rows].sort((a, b) => b.kwh - a.kwh);
+  const max = Math.max(...rows.map(r => r.kwh), 0.01);
+  const tot = sum(rows.map(r => r.kwh)) || 1;
+  const rate = m.cost.lcoe;
+  $("applianceBars").innerHTML = rows.map(r => `
+    <div class="bar-row">
+      <span title="${esc(r.name)}">${esc(r.name)}${r.q > 1 ? ` <span style="color:var(--muted)">×${r.q}</span>` : ""}</span>
+      <span class="bar-track"><span class="bar-fill" style="width:${r.kwh / max * 100}%"></span></span>
+      <span class="amt num"><b>${fmt(r.kwh, 2)}</b> kWh · ${Math.round(r.kwh / tot * 100)}%</span>
+      <span class="amt num" style="color:var(--ink)"><b>${inr(r.kwh * 30.4 * rate)}</b><span style="color:var(--muted)">/mo</span></span>
+    </div>`).join("");
+}
+
+function renderSizing(m) {
+  const kwp = state.panelN * state.panelW / 1000;
+  const rec = m.rec;
+  const row = (what, have, want, ok, why) => {
+    const cls = ok === true ? "good" : ok === null ? "warning" : "critical";
+    const txt = ok === true ? "adequate" : ok === null ? "tight" : "undersized";
+    return `<tr><td><strong>${what}</strong><br><span style="color:var(--muted);font-size:12px">${why}</span></td><td class="num">${have}</td><td class="num">${want}</td><td>${pillHtml(cls, txt)}</td></tr>`;
+  };
+  const kwpFinal = rec.panelsFinal * state.panelW / 1000;
+  const okArr = kwp >= kwpFinal ? true : kwp >= kwpFinal * 0.9 ? null : false;
+  const arrWhy = rec.panelsWeek > rec.panelsReq
+    ? `${rec.panelsReq} panels cover an average day; ${rec.panelsWeek} are needed to carry a whole week at the design target with ${state.cloudDays} cloudy ${state.cloudDays === 1 ? "day" : "days"} in it`
+    : `target ${fmt(m.load.target, 1)} kWh ÷ (${state.psh} h × ${state.derate}%), and the week adds no further requirement`;
+  const battRec = rec.battFinal;
+  const okBat = state.battKwh >= battRec ? true : state.battKwh >= battRec * 0.85 ? null : false;
+  const battWhy = rec.weekReq === null
+    ? `${fmt(rec.storageNeed, 1)} kWh is needed overnight; no battery size clears this week on its own — the recommended array is the fix`
+    : rec.weekReq > rec.battReq
+      ? `${rec.weekReq} kWh rides out ${state.cloudDays} cloudy ${state.cloudDays === 1 ? "day" : "days"} with no shortfall, on the recommended ${rec.panelsFinal}-panel array (${fmt(rec.storageNeed, 1)} kWh covers one clear night)`
+      : `${fmt(rec.storageNeed, 1)} kWh must come from storage on a design day`;
+  const okInv = state.invKva >= rec.invReq ? true : state.invKva >= rec.kvaReq ? null : false;
+
+  $("sizeTable").innerHTML = `<thead><tr><th>Component</th><th class="num">Configured</th><th class="num">Recommended</th><th>Verdict</th></tr></thead><tbody>`
+    + row("Solar array", `${state.panelN} × ${state.panelW} W<br>${r2(kwp)} kWp`,
+        `${rec.panelsFinal} × ${state.panelW} W<br>${r2(kwpFinal)} kWp`, okArr, arrWhy)
+    + row("Battery bank", `${state.battKwh} kWh<br>${fmt(m.week.usable, 1)} kWh usable`,
+        `${battRec} kWh<br>${fmt(battRec * state.dod / 100, 1)} kWh usable`, okBat, battWhy)
+    + row("Inverter", `${state.invKva} kVA`, `${rec.invReq} kVA<br>from ${fmt(rec.kvaReq, 2)} kVA calculated`, okInv,
+        `${fmt(rec.connected, 2)} kW connected × ${state.simul}% vs ${fmt(rec.biggest, 2)} kW surge, ÷ PF ${state.pf}`)
+    + `<tr><td><strong>Roof area</strong><br><span style="color:var(--muted);font-size:12px">panels plus tilt spacing and walkways</span></td><td class="num">${Math.ceil(kwp * 1000 / 200 * 1.3)} m²</td><td class="num">${Math.ceil(kwpFinal * 1000 / 200 * 1.3)} m²</td><td>${pillHtml("info", "check the roof")}</td></tr>`
+    + `<tr><td><strong>Charge / discharge limit</strong><br><span style="color:var(--muted);font-size:12px">set by the inverter rating at PF ${state.pf}</span></td><td class="num">${fmt(m.week.powerCap, 1)} kW</td><td class="num">≥ ${fmt(Math.max(...m.load.profile), 2)} kW peak hour</td><td>${pillHtml(m.week.powerCap >= Math.max(...m.load.profile) * 1.2 ? "good" : "warning", m.week.powerCap >= Math.max(...m.load.profile) * 1.2 ? "adequate" : "tight")}</td></tr>`
+    + "</tbody>";
+}
+
+function renderCost(m) {
+  const c = m.cost, max = Math.max(...c.items.map(i => i[3]));
+  $("costTable").innerHTML = `<thead><tr><th>Item</th><th>Basis</th><th class="num">Low</th><th class="num">High</th><th style="width:90px"></th></tr></thead><tbody>`
+    + c.items.map(i => `<tr><td><strong>${i[0]}</strong></td><td style="color:var(--muted);font-size:12px">${i[1]}</td><td class="num">${inr(i[2])}</td><td class="num">${inr(i[3])}</td><td><span class="costbar" style="display:block;width:${i[3] / max * 100}%"></span></td></tr>`).join("")
+    + `</tbody><tfoot><tr><td colspan="2"><strong>Total estimated range</strong></td><td class="num">${inr(c.lo)}</td><td class="num">${inr(c.hi)}</td><td></td></tr></tfoot>`;
+
+  $("capitalList").innerHTML = `
+    <li>A <strong>${r2(state.panelN * state.panelW / 1000)} kWp</strong> array of ${state.panelN} panels, a <strong>${state.battKwh} kWh</strong> battery and a <strong>${state.invKva} kVA</strong> inverter, installed and tested.</li>
+    <li>Working out at <strong>${inr(c.mid / Math.max(0.1, state.panelN * state.panelW / 1000))} per kWp</strong> of array at the mid-range price.</li>
+    <li>The battery alone is <strong>${Math.round(state.battKwh * (state.cBattLo + state.cBattHi) / 2 / c.mid * 100)}%</strong> of the total — it is almost always the most expensive item in an off-grid system.</li>`;
+
+  renderRunning(m);
+}
+
+function renderRunning(m) {
+  const c = m.cost, st = state;
+  const mode = BACKUP_MODES[st.backupMode] || BACKUP_MODES.grid;
+  const keepsGrid = st.backupMode === "grid";
+
+  $("runNote").innerHTML = `What the café pays every year once the system is built, next to what the same café would pay on grid power alone. `
+    + `The simulated week scales to <strong>${Math.round(c.annualLoad).toLocaleString("en-IN")} kWh a year</strong>, of which <strong>${Math.round(c.solarServed).toLocaleString("en-IN")} kWh</strong> comes from the sun and `
+    + `<strong>${Math.round(c.backupKwh).toLocaleString("en-IN")} kWh</strong> has to come from somewhere else. ${mode.note}`;
+
+  const money = (v, show) => show ? `<td class="num">${inr(v)}</td>` : `<td class="num" style="color:var(--muted)">—</td>`;
+  const rows = [
+    ["Electricity bought", c.gridEnergy, true, c.opex[0][2], st.backupMode !== "none", c.opex[0][1]],
+    ["Connection standing charge", c.gridFixed, st.fixedCharge > 0, c.opex[1][2], keepsGrid && st.fixedCharge > 0, c.opex[1][1]],
+    ["Cleaning & maintenance", 0, false, c.opex[2][2], true, c.opex[2][1]],
+    ["Battery replacement fund", 0, false, c.opex[3][2], st.battKwh > 0, c.opex[3][1]],
+    ["Inverter replacement fund", 0, false, c.opex[4][2], true, c.opex[4][1]],
+    ["Insurance & sundries", 0, false, c.opex[5][2], st.insurPct > 0, c.opex[5][1]]
+  ];
+  $("runTable").innerHTML = `<thead><tr><th>Yearly running cost</th><th>Basis</th><th class="num">Grid-only café</th><th class="num">With this system</th></tr></thead><tbody>`
+    + rows.map(r => `<tr><td><strong>${r[0]}</strong></td><td style="color:var(--muted);font-size:12px">${r[5]}</td>${money(r[1], r[2])}${money(r[3], r[4])}</tr>`).join("")
+    + `</tbody><tfoot>`
+    + `<tr><td colspan="2"><strong>Total per year</strong></td><td class="num">${inr(c.gridOnly)}</td><td class="num">${inr(c.opexTotal)}</td></tr>`
+    + `<tr><td colspan="2">Per month</td><td class="num">${inr(c.gridOnly / 12)}</td><td class="num">${inr(c.opexTotal / 12)}</td></tr>`
+    + `</tfoot>`;
+
+  const yrs = Number.isFinite(c.payback) ? fmt(c.payback, 1) + " years" : "never at these numbers";
+  $("runList").innerHTML = `
+    <li>Running the café on this system costs <strong>${inr(c.opexTotal / 12)} a month</strong>, against <strong>${inr(c.gridOnly / 12)} a month</strong> on grid power alone.</li>
+    <li>That is a net ${c.netSaving >= 0 ? "saving" : "<strong>loss</strong>"} of <strong>${inr(Math.abs(c.netSaving))} a year</strong>.</li>
+    <li>The two sides break even at a grid tariff of <strong>₹${fmt(c.breakEvenTariff, 2)}/kWh</strong>. Above that the system saves money every month; below it, the system costs more to run than the grid it replaces.</li>
+    <li>Against the one-time cost of ${lakh(c.mid)}, simple payback is <strong>${yrs}</strong>, on a system life of ${st.systemLife} years.</li>
+    <li>Every unit the café uses effectively costs <strong>₹${fmt(c.lcoe, 2)}/kWh</strong> once the capital is spread over ${st.systemLife} years — compare the grid tariff of ₹${st.tariff}/kWh.</li>
+    <li>Avoided emissions ≈ <strong>${fmt(c.co2 / 1000, 2)} tonnes CO₂</strong> a year at 0.716 kg/kWh.</li>
+    ${c.netSaving <= 0 ? `<li style="color:var(--ink)"><strong>Why this comes out negative:</strong> the battery replacement fund alone is ${inr(c.opex[3][2])} a year, against a whole grid bill of ${inr(c.gridOnly)}. Storage is what makes a café independent of the grid; it is almost never what makes it cheaper. The levers that change this are a higher tariff, a longer-lived or smaller battery, a bigger load to spread the fixed costs over — or going grid-tied without storage, which is a different project.</li>` : ""}`;
+
+  $("barNote").innerHTML = `Sorted by daily consumption, with what each one costs to run at the effective <strong>₹${fmt(c.lcoe, 2)}/kWh</strong>. The biggest bar is where efficiency effort pays back fastest — and where the AI monitoring described in the report would watch first.`;
+}
+
+function renderSummary(m) {
+  const kwp = state.panelN * state.panelW / 1000;
+  const s = SEASONS[state.season] || SEASONS.design;
+  const L = [];
+  L.push("THE OFF-GRID CAFÉ — SIMULATION RESULT");
+  L.push("=".repeat(52));
+  L.push("");
+  L.push("SCENARIO");
+  L.push(`  Season / design day .. ${s.label} (${state.psh} peak sun hours)`);
+  L.push(`  Opening hours ........ ${hhmm(state.openAt)} to ${hhmm(state.openAt + state.openHours)} (${state.openHours} h)`);
+  L.push(`  Equipment items ...... ${state.appliances.length}`);
+  L.push(`  System efficiency .... ${state.derate}%   Design margin: +${state.margin}%`);
+  L.push("");
+  L.push("ENERGY");
+  L.push(`  Daily consumption .... ${fmt(m.load.raw, 2)} kWh/day`);
+  L.push(`  Design target ........ ${fmt(m.load.target, 2)} kWh/day`);
+  L.push(`  Peak hourly demand ... ${fmt(Math.max(...m.load.profile), 2)} kW`);
+  L.push(`  Solar generation ..... ${fmt(m.pv.daily, 2)} kWh/day from ${r2(kwp)} kWp`);
+  L.push(`  Coverage of target ... ${Math.round(m.pv.daily / Math.max(m.load.target, 1e-9) * 100)}%`);
+  L.push("");
+  L.push(`SEVEN-DAY SIMULATION (${state.cloudDays} cloudy days at ${state.cloudPct}% output)`);
+  L.push(`  Total load ........... ${fmt(m.week.totalLoad, 1)} kWh`);
+  L.push(`  Served by solar ...... ${fmt(m.week.totalLoad - m.week.unmet, 1)} kWh (${Math.round((m.week.totalLoad - m.week.unmet) / Math.max(m.week.totalLoad, 1e-9) * 100)}%)`);
+  L.push(`  Shortfall ............ ${fmt(m.week.unmet, 2)} kWh over ${m.week.unmetHours.length} hours`);
+  L.push(`  Lowest battery level . ${m.week.usable > 0 ? Math.round(m.week.minSoc / m.week.usable * 100) : 0}% of ${fmt(m.week.usable, 1)} kWh usable`);
+  L.push(`  Solar left unused .... ${fmt(m.week.curtail, 1)} kWh`);
+  L.push("");
+  L.push("SYSTEM");
+  L.push(`  Array ................ ${state.panelN} × ${state.panelW} W = ${r2(kwp)} kWp   (recommended ${m.rec.panelsFinal} panels)`);
+  L.push(`  Battery .............. ${state.battKwh} kWh nominal @ ${state.dod}% DoD   (recommended ${m.rec.battFinal} kWh)`);
+  L.push(`  Inverter ............. ${state.invKva} kVA                    (recommended ${m.rec.invReq} kVA)`);
+  L.push(`  Roof area ............ about ${Math.ceil(kwp * 1000 / 200 * 1.3)} m²`);
+  L.push("");
+  L.push("ONE-TIME COST (planning allowance, not a quotation)");
+  m.cost.items.forEach(i => L.push(`  ${i[0].padEnd(26, ".")} ${inr(i[2])} - ${inr(i[3])}`));
+  L.push(`  ${"TOTAL".padEnd(26, ".")} ${inr(m.cost.lo)} - ${inr(m.cost.hi)}`);
+  L.push("");
+  L.push("RUNNING COST PER YEAR");
+  m.cost.opex.forEach(o => L.push(`  ${o[0].padEnd(26, ".")} ${inr(o[2])}`));
+  L.push(`  ${"TOTAL PER YEAR".padEnd(26, ".")} ${inr(m.cost.opexTotal)}`);
+  L.push(`  ${"PER MONTH".padEnd(26, ".")} ${inr(m.cost.opexTotal / 12)}`);
+  L.push(`  ${"Same cafe on grid only".padEnd(26, ".")} ${inr(m.cost.gridOnly)} per year (${inr(m.cost.gridOnly / 12)} per month)`);
+  L.push(`  ${"Net saving".padEnd(26, ".")} ${inr(m.cost.netSaving)} per year`);
+  L.push(`  ${"Simple payback".padEnd(26, ".")} ${Number.isFinite(m.cost.payback) ? fmt(m.cost.payback, 1) + " years" : "n/a"}`);
+  L.push(`  ${"Effective cost per unit".padEnd(26, ".")} Rs ${fmt(m.cost.lcoe, 2)}/kWh over ${state.systemLife} years`);
+  L.push(`  ${"CO2 avoided".padEnd(26, ".")} ${fmt(m.cost.co2 / 1000, 2)} tonnes per year`);
+  L.push("");
+  L.push("APPLIANCE BREAKDOWN (kWh/day, and cost to run per month)");
+  [...m.load.rows].sort((a, b) => b.kwh - a.kwh).forEach(r =>
+    L.push(`  ${r.name.padEnd(26, ".")} ${String(r.q).padStart(2)} x ${String(r.w).padStart(5)} W x ${String(r.h).padStart(4)} h = ${fmt(r.kwh, 2).padStart(6)} kWh  ${inr(r.kwh * 30.4 * m.cost.lcoe).padStart(9)}/mo`));
+  L.push(`  ${"TOTAL".padEnd(26, ".")} ${fmt(m.load.raw, 2).padStart(26)} kWh  ${inr(m.load.raw * 30.4 * m.cost.lcoe).padStart(9)}/mo`);
+  L.push("");
+  L.push("Estimates only. Verify with a site survey, measured loads, written");
+  L.push("quotations and a licensed electrician before any installation.");
+  $("textSummary").textContent = L.join("\n");
+}
+
+function render() {
+  model = computeAll();
+  syncInputs();
+  renderAppliances();
+  renderVerdict(model);
+  renderTiles(model);
+  renderCharts(model);
+  renderFlow(model);
+  renderBars(model);
+  renderSizing(model);
+  renderCost(model);
+  renderSummary(model);
+  saveState();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   7. HOVER LAYER
+   ═══════════════════════════════════════════════════════════ */
+
+function svgX(svg, evt) {
+  const r = svg.getBoundingClientRect();
+  return (evt.clientX - r.left) / r.width * W;
+}
+function placeTip(tip, shell, evt) {
+  const r = shell.getBoundingClientRect();
+  let x = evt.clientX - r.left, y = evt.clientY - r.top;
+  tip.style.left = clamp(x, 90, r.width - 90) + "px";
+  tip.style.top = Math.max(8, y - 16) + "px";
+  tip.style.transform = "translate(-50%, -100%)";
+  tip.style.opacity = "1";
+}
+
+function wireHover() {
+  const dsvg = $("dayChart"), dtip = $("dayTip"), dshell = $("dayShell");
+  const dhit = dsvg.querySelector("#dayHit"), dhov = dsvg.querySelector("#dayHover");
+  if (dhit) {
+    const move = e => {
+      const ux = svgX(dsvg, e);
+      const h = clamp(Math.floor((ux - PAD.l) / (W - PAD.l - PAD.r) * 24), 0, 23);
+      const g = model.pv.profile[h], l = model.load.profile[h], n = g - l;
+      const px = dayGeom.x(h + 0.5);
+      dhov.style.opacity = "1";
+      dhov.querySelector("line").setAttribute("x1", px);
+      dhov.querySelector("line").setAttribute("x2", px);
+      const cs = dhov.querySelectorAll("circle");
+      cs[0].setAttribute("cx", px); cs[0].setAttribute("cy", dayGeom.y(g));
+      cs[1].setAttribute("cx", px); cs[1].setAttribute("cy", dayGeom.y(l));
+      dtip.innerHTML = `<div class="tt-h">${hhmm(h)} – ${hhmm(h + 1)}</div>`
+        + `<div class="tt-r"><span style="color:var(--s-solar)">Solar</span><b>${fmt(g, 2)} kW</b></div>`
+        + `<div class="tt-r"><span style="color:var(--s-load)">Café load</span><b>${fmt(l, 2)} kW</b></div>`
+        + `<div class="tt-r" style="margin-top:4px;border-top:1px solid var(--line);padding-top:4px"><span>${n >= 0 ? "Surplus" : "From battery"}</span><b>${fmt(Math.abs(n), 2)} kW</b></div>`;
+      placeTip(dtip, dshell, e);
+    };
+    dhit.addEventListener("mousemove", move);
+    dhit.addEventListener("mouseleave", () => { dtip.style.opacity = "0"; dhov.style.opacity = "0"; });
+  }
+
+  const wsvg = $("weekChart"), wtip = $("weekTip"), wshell = $("weekShell");
+  const whit = wsvg.querySelector("#weekHit"), whov = wsvg.querySelector("#weekHover");
+  if (whit) {
+    const move = e => {
+      const ux = svgX(wsvg, e);
+      const i = clamp(Math.floor((ux - PAD.l) / (W - PAD.l - PAD.r) * weekGeom.N), 0, weekGeom.N - 1);
+      const t = model.week.trace[i];
+      const px = weekGeom.x(i + 0.5);
+      whov.style.opacity = "1";
+      whov.querySelector("line").setAttribute("x1", px);
+      whov.querySelector("line").setAttribute("x2", px);
+      const c = whov.querySelector("circle");
+      c.setAttribute("cx", px); c.setAttribute("cy", weekGeom.y(t.pct));
+      const cloudy = weatherWeek(state)[t.d] < 1;
+      wtip.innerHTML = `<div class="tt-h">Day ${t.d + 1} · ${hhmm(t.h)} · ${cloudy ? "cloudy" : "clear"}</div>`
+        + `<div class="tt-r"><span style="color:var(--s-batt)">Battery</span><b>${Math.round(t.pct)}% · ${fmt(t.soc, 1)} kWh</b></div>`
+        + `<div class="tt-r"><span style="color:var(--s-solar)">Solar</span><b>${fmt(t.gen, 2)} kW</b></div>`
+        + `<div class="tt-r"><span style="color:var(--s-load)">Load</span><b>${fmt(t.load, 2)} kW</b></div>`
+        + (t.unmet > 1e-6 ? `<div class="tt-r" style="color:var(--critical);margin-top:4px"><span>⚠ Shortfall</span><b>${fmt(t.unmet, 2)} kW</b></div>` : "");
+      placeTip(wtip, wshell, e);
+    };
+    whit.addEventListener("mousemove", move);
+    whit.addEventListener("mouseleave", () => { wtip.style.opacity = "0"; whov.style.opacity = "0"; });
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   8. EVENTS
+   ═══════════════════════════════════════════════════════════ */
+
+const NUMERIC = new Set(["psh", "derate", "openAt", "openHours", "margin", "panelW", "panelN", "battKwh", "dod", "rte",
+  "startSoc", "invKva", "simul", "cloudDays", "cloudPct", "cPanelLo", "cPanelHi", "cBattLo", "cBattHi",
+  "cInvLo", "cInvHi", "conting", "tariff", "backupRate", "fixedCharge", "maintPerKw",
+  "battLife", "invLife", "insurPct", "systemLife"]);
+
+function onFieldEvent(e) {
+  const el = e.target;
+  const isSelect = el.tagName === "SELECT";
+  /* a <select> is handled on change (fired by every browser); everything else on
+     input, so sliders and number fields update live */
+  if (isSelect !== (e.type === "change")) return;
+  if (el.dataset && el.dataset.bind) {
+    const k = el.dataset.bind;
+    let v = el.value;
+    if (NUMERIC.has(k)) { v = parseFloat(v); if (!Number.isFinite(v)) return; }
+    state[k] = v;
+    if (k === "season") { state.psh = SEASONS[v].psh; }
+    if (k === "backupMode") {
+      const r = BACKUP_MODES[v].rate;
+      state.backupRate = r === null ? state.tariff : r;
+    }
+    if (k === "tariff" && state.backupMode === "grid") { state.backupRate = v; }
+    activePreset = "custom";
+    render();
+    return;
+  }
+  if (el.dataset && el.dataset.idx !== undefined) {
+    const i = +el.dataset.idx, f = el.dataset.field;
+    if (!state.appliances[i]) return;
+    if (f === "pat") {
+      state.appliances[i].pat = el.value;
+    } else {
+      const v = parseFloat(el.value);
+      if (!Number.isFinite(v)) return;
+      state.appliances[i][f] = v;
+    }
+    activePreset = "custom";
+    /* update everything except the list itself, so the field keeps focus */
+    model = computeAll();
+    $("rawTotal").textContent = fmt(sum(state.appliances.map(applianceEnergy)), 2) + " kWh";
+    renderVerdict(model); renderTiles(model); renderCharts(model); renderFlow(model);
+    renderBars(model); renderSizing(model); renderCost(model); renderSummary(model);
+    document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false"));
+    saveState();
+  }
+}
+document.addEventListener("input", onFieldEvent);
+document.addEventListener("change", onFieldEvent);
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-preset], [data-remove]");
+  if (!t) return;
+  if (t.dataset.preset) {
+    state = PRESETS[t.dataset.preset].patch();
+    activePreset = t.dataset.preset;
+    render();
+  } else if (t.dataset.remove !== undefined) {
+    state.appliances.splice(+t.dataset.remove, 1);
+    activePreset = "custom";
+    render();
+  }
+});
+
+function addEquipment() {
+  const sel = $("libSel");
+  const item = libPick(sel.value);
+  if (!item) {
+    $("addedNote").textContent = "Choose a piece of equipment from the list first.";
+    sel.focus();
+    return;
+  }
+  state.appliances.push(item);
+  activePreset = "custom";
+  render();
+  sel.value = "";
+  $("addedNote").textContent = `Added ${item.name} — set its quantity, watts and hours on its row above.`;
+}
+$("addBtn").addEventListener("click", addEquipment);
+/* selecting from the list adds it straight away; the button stays for anyone who
+   expects to confirm */
+$("libSel").addEventListener("change", addEquipment);
+
+$("resetBtn").addEventListener("click", () => {
+  state = PRESETS.baseline.patch();
+  activePreset = "baseline";
+  render();
+});
+
+$("autoBtn").addEventListener("click", () => {
+  const r = model.rec;
+  state.panelN = r.panelsFinal;
+  state.battKwh = Math.max(0.5, r.battFinal);
+  state.invKva = r.invReq;
+  activePreset = "custom";
+  render();
+  document.querySelector(".tiles").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+$("reportBtn").addEventListener("click", () => {
+  state.panelW = 550; state.panelN = 10; state.battKwh = 10; state.dod = 80; state.invKva = 6;
+  state.psh = 4.5; state.season = "design"; state.derate = 75; state.margin = 15;
+  activePreset = "custom";
+  render();
+});
+
+$("themeBtn").addEventListener("click", () => {
+  const root = document.documentElement;
+  const cur = root.getAttribute("data-theme");
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const next = cur ? (cur === "dark" ? "light" : "dark") : (prefersDark ? "light" : "dark");
+  root.setAttribute("data-theme", next);
+  try { localStorage.setItem("offgrid-theme", next); } catch (err) { /* ignore */ }
+});
+
+/* ═══════════════════════════════════════════════════════════
+   9. BOOT
+   ═══════════════════════════════════════════════════════════ */
+
+try {
+  const t = localStorage.getItem("offgrid-theme");
+  if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+} catch (e) { /* ignore */ }
+
+buildStaticControls();
+loadState();
+render();
+
+let rid = null;
+window.addEventListener("resize", () => {
+  if (rid) cancelAnimationFrame(rid);
+  rid = requestAnimationFrame(() => { if (model) renderCharts(model); });
+});
+</script>
